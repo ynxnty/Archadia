@@ -51,6 +51,7 @@ describe('worker watcher RPC over MessagePort', () => {
     const queue = new TestQueue<{ kind: WatchEventKind }>()
     let closed = false
     const watchWorkspace = vi.fn(() => ({
+      ready: Promise.resolve(),
       next: () => queue.next(),
       return: async () => {
         closed = true

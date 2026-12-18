@@ -48,17 +48,16 @@ export function createWorkerRouter(dependencies: WorkerRouterDependencies = {}) 
       loadSpec: os.ael.loadSpec.handler(({ input }) => loadAelSpec(getAelRunner(), input.rootPath)),
     },
     watcher: {
-      watch: os.watcher.watch.handler(({ input, signal }) =>
-        closeOnAbort(
-          watch(
-            { rootPath: input.rootPath, adrDirectory: input.adrDirectory },
-            {
-              signal: signal ?? undefined,
-            },
-          ),
-          signal,
-        ),
-      ),
+      watch: os.watcher.watch.handler(async ({ input, signal }) => {
+        const stream = watch(
+          { rootPath: input.rootPath, adrDirectory: input.adrDirectory },
+          {
+            signal: signal ?? undefined,
+          },
+        )
+        await stream.ready
+        return closeOnAbort(stream, signal)
+      }),
     },
   })
 }

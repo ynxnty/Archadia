@@ -17,3 +17,8 @@ export function createRendererRpcClient(): AppRpcClient {
 
 export const rpcClient = createRendererRpcClient()
 export const orpc = createTanstackQueryUtils(rpcClient)
+export {
+  invalidateQueriesForWorkspaceEvent,
+  type UseWorkspaceWatchResult,
+  useWorkspaceWatch,
+} from './workspace-watch'
