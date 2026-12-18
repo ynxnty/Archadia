@@ -1,0 +1,59 @@
+appId: com.archadia.app
+productName: Archadia
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+asarUnpack:
+  - '**/*.node'
+# better-sqlite3 ships Node-API prebuilds for all supported OS/arch combinations.
+npmRebuild: false
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  identity: null
+  hardenedRuntime: false
+  notarize: false
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+dmg:
+  writeUpdateInfo: false
+linux:
+  category: Development
+  icon: build/icon.png
+  maintainer: Archadia <archadia@users.noreply.github.com>
+  synopsis: Local-first architecture cockpit for issues, pull requests, and ADRs
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+win:
+  icon: build/icon.png
+  artifactName: ${productName}-Setup-${version}.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Archadia
