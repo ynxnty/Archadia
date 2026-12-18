@@ -86,3 +86,98 @@ export const githubPullRequests = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.number] })],
 )
+
+export const aelSpecStates = sqliteTable('ael_spec_states', {
+  workspaceId: text('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  aelVersion: text('ael_version'),
+  supportedVersion: text('supported_version').notNull(),
+  errorCode: text('error_code'),
+  errorMessage: text('error_message'),
+  loadedAt: text('loaded_at').notNull(),
+})
+
+export const aelSpecComponents = sqliteTable(
+  'ael_spec_components',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    title: text('title').notNull(),
+    statement: text('statement').notNull(),
+    description: text('description'),
+    parent: text('parent'),
+    external: integer('external', { mode: 'boolean' }).notNull(),
+    runtime: text('runtime'),
+    visibility: text('visibility'),
+    forbids: text('forbids', { mode: 'json' }).$type<string[]>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.id] })],
+)
+
+export const aelSpecBindings = sqliteTable(
+  'ael_spec_bindings',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    componentId: text('component_id').notNull(),
+    owns: text('owns', { mode: 'json' }).$type<string[]>().notNull(),
+    packages: text('packages', { mode: 'json' }).$type<string[]>().notNull(),
+    ownPurposes: text('own_purposes', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.componentId] })],
+)
+
+export const aelSpecUses = sqliteTable(
+  'ael_spec_uses',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    sourceComponentId: text('source_component_id').notNull(),
+    ordinal: integer('ordinal').notNull(),
+    targetComponentId: text('target_component_id').notNull(),
+    purpose: text('purpose'),
+    via: text('via', { mode: 'json' }).$type<string[]>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.sourceComponentId, table.ordinal] })],
+)
+
+export const aelSpecInvariants = sqliteTable(
+  'ael_spec_invariants',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    title: text('title').notNull(),
+    statement: text('statement').notNull(),
+    category: text('category'),
+    scope: text('scope', { mode: 'json' }).$type<string[]>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.id] })],
+)
+
+export const aelSpecFlows = sqliteTable(
+  'ael_spec_flows',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    title: text('title').notNull(),
+    statement: text('statement').notNull(),
+    description: text('description'),
+    mode: text('mode').notNull(),
+    trigger: text('trigger', { mode: 'json' }).$type<{ kind: string; id: string } | null>(),
+    steps: text('steps', { mode: 'json' })
+      .$type<{ target: { kind: string; id: string }; action: string | null }[]>()
+      .notNull(),
+    preserves: text('preserves', { mode: 'json' }).$type<string[]>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.id] })],
+)

@@ -10,7 +10,7 @@
     "invariant.drizzle_migrate_on_boot": {
       "verifier_files": {
         "src/main/db/database.test.ts": {
-          "content_hash": "cbac2fa4963f17e8bcd0313da5f4bd6345ff37f04896d1a512ed7582d9ff0f17"
+          "content_hash": "4432a76e675c5b7e42660cf0b33987544477a6f08fc34ffebe38a62311af64b9"
         }
       }
     },

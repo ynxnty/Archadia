@@ -5,6 +5,7 @@ import type { AppearanceSettingsRepository } from '../db/repositories/appearance
 import type { GithubSyncScheduler } from '../github/sync/scheduler'
 import type { GithubSyncService } from '../github/sync/service'
 import type { AuthService } from '../security/auth/service'
+import type { AelSpecService } from '../workspace/ael-spec-service'
 import { NotAGitRepositoryError, WorkspaceNotFoundError } from '../workspace/errors'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
@@ -19,6 +20,7 @@ export interface MainRpcDependencies {
   githubSyncService?: GithubSyncService | undefined
   githubSyncScheduler?: Pick<GithubSyncScheduler, 'setActiveWorkspace'> | undefined
   aelVersion?: (() => Promise<string>) | undefined
+  aelSpecService?: AelSpecService | undefined
   pickFolder: () => Promise<string | null>
 }
 
@@ -140,6 +142,38 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
           throw new Error('AEL runner is not configured')
         }
         return dependencies.aelVersion()
+      }),
+      spec: os.ael.spec.handler(async ({ input, errors }) => {
+        if (!dependencies.aelSpecService) {
+          throw new Error('AEL spec service is not configured')
+        }
+        try {
+          return await dependencies.aelSpecService.get(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      refresh: os.ael.refresh.handler(async ({ input, errors }) => {
+        if (!dependencies.aelSpecService) {
+          throw new Error('AEL spec service is not configured')
+        }
+        try {
+          return await dependencies.aelSpecService.refresh(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
       }),
     },
   })

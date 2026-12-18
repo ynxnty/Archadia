@@ -1,4 +1,5 @@
 export * from './ael'
+export * from './ael-cli'
 export * from './appearance'
 export * from './auth'
 export * from './github'

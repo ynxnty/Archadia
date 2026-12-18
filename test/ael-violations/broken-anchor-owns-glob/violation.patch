@@ -1,3 +1,466 @@
 diff --git a/src/worker/parser/.gitkeep b/src/worker/parser/.gitkeep
 deleted file mode 100644
 index e69de29..0000000
+diff --git a/src/worker/parser/ael-spec.test.ts b/src/worker/parser/ael-spec.test.ts
+deleted file mode 100644
+index 5b80dd7..0000000
+--- a/src/worker/parser/ael-spec.test.ts
++++ /dev/null
+@@ -1,215 +0,0 @@
+-import { describe, expect, it } from 'vitest'
+-import { parseAelSpec } from './ael-spec'
+-
+-function componentDetail(
+-  id: string,
+-  options: {
+-    external?: boolean
+-    owns?: string[]
+-    parent?: string
+-    uses?: unknown[]
+-    title?: string
+-  } = {},
+-) {
+-  return {
+-    entity: {
+-      key: { kind: 'component', id },
+-      title: options.title ?? id,
+-      statement: `Statement for ${id}`,
+-      description: `Description for ${id}`,
+-      body: {
+-        Component: {
+-          ...(options.parent ? { parent: { kind: 'component', id: options.parent } } : {}),
+-          external: options.external ?? false,
+-          visibility: 'public',
+-          runtime: 'electron_main',
+-          ...(options.uses ? { uses: options.uses } : {}),
+-        },
+-      },
+-      loc: { file: '.ael/system.k', line: 1 },
+-    },
+-    ...(options.owns
+-      ? { impl_binding: { owns: options.owns, packages: [], own_purposes: {} } }
+-      : {}),
+-    outgoing: [],
+-    incoming: [],
+-  }
+-}
+-
+-function validMapReport() {
+-  return {
+-    system: 'Repository',
+-    corpus_status: 'complete',
+-    total_entities: 5,
+-    facets: {
+-      intent: 1,
+-      architecture: 3,
+-      behavior: 1,
+-      reasoning: 0,
+-      requirements: { ids: [], omitted: 0 },
+-      decisions: { ids: [], omitted: 0 },
+-      flows: { ids: ['flow'], omitted: 0 },
+-    },
+-    unverified_gaps: 0,
+-    pin_status: 'present',
+-    components: [
+-      { id: 'alpha', owns: ['src/a/**'], forbids: ['beta'], statement: 'Alpha statement' },
+-      { id: 'beta', owns: ['src/b/**'], statement: 'Beta statement' },
+-    ],
+-    external_components: ['external'],
+-    invariants: [],
+-    local_invariants: 1,
+-  }
+-}
+-
+-function validInspectReport() {
+-  return {
+-    view: 'query',
+-    query: '',
+-    matches: [
+-      componentDetail('alpha', {
+-        owns: ['src/a/**'],
+-        uses: [
+-          {
+-            target: { kind: 'component', id: 'beta' },
+-            purpose: 'Calls beta',
+-            via: [{ kind: 'interface', id: 'alpha_beta' }],
+-          },
+-          { kind: 'component', id: 'external' },
+-        ],
+-        title: 'Alpha',
+-      }),
+-      componentDetail('beta', { owns: ['src/b/**'], title: 'Beta' }),
+-      componentDetail('external', { external: true, title: 'External' }),
+-      {
+-        entity: {
+-          key: { kind: 'invariant', id: 'inv' },
+-          title: 'Invariant title',
+-          statement: 'Invariant statement',
+-          body: {
+-            Invariant: {
+-              category: 'security',
+-              scope: [{ kind: 'component', id: 'alpha' }],
+-            },
+-          },
+-        },
+-      },
+-      {
+-        entity: {
+-          key: { kind: 'flow', id: 'flow' },
+-          title: 'Flow title',
+-          statement: 'Flow statement',
+-          description: 'Flow description',
+-          body: {
+-            Flow: {
+-              mode: 'pipeline',
+-              trigger: { kind: 'operation', id: 'alpha::do' },
+-              steps: [
+-                { kind: 'operation', id: 'alpha::do' },
+-                'free text',
+-                { target: { kind: 'flow', id: 'other' }, action: 'then' },
+-              ],
+-              preserves: [{ kind: 'invariant', id: 'inv' }],
+-            },
+-          },
+-        },
+-      },
+-    ],
+-  }
+-}
+-
+-describe('AEL spec parser', () => {
+-  it('builds a deterministic snapshot from map and inspect reports', () => {
+-    const result = parseAelSpec(validMapReport(), validInspectReport())
+-
+-    expect(result.ok).toBe(true)
+-    if (!result.ok) {
+-      return
+-    }
+-
+-    expect(result.snapshot.components.map((component) => component.id)).toEqual([
+-      'alpha',
+-      'beta',
+-      'external',
+-    ])
+-    expect(result.snapshot.components.find((component) => component.id === 'alpha')).toMatchObject({
+-      title: 'Alpha',
+-      statement: 'Alpha statement',
+-      parent: null,
+-      external: false,
+-      runtime: 'electron_main',
+-      visibility: 'public',
+-      forbids: ['beta'],
+-    })
+-    expect(
+-      result.snapshot.components.find((component) => component.id === 'external'),
+-    ).toMatchObject({
+-      external: true,
+-      title: 'External',
+-    })
+-    expect(result.snapshot.bindings).toEqual([
+-      { componentId: 'alpha', owns: ['src/a/**'], packages: [], ownPurposes: {} },
+-      { componentId: 'beta', owns: ['src/b/**'], packages: [], ownPurposes: {} },
+-      { componentId: 'external', owns: [], packages: [], ownPurposes: {} },
+-    ])
+-    expect(result.snapshot.uses).toEqual([
+-      {
+-        sourceComponentId: 'alpha',
+-        targetComponentId: 'beta',
+-        purpose: 'Calls beta',
+-        via: ['alpha_beta'],
+-      },
+-      {
+-        sourceComponentId: 'alpha',
+-        targetComponentId: 'external',
+-        purpose: null,
+-        via: [],
+-      },
+-    ])
+-    expect(result.snapshot.invariants).toEqual([
+-      {
+-        id: 'inv',
+-        title: 'Invariant title',
+-        statement: 'Invariant statement',
+-        category: 'security',
+-        scope: ['alpha'],
+-      },
+-    ])
+-    expect(result.snapshot.flows).toEqual([
+-      {
+-        id: 'flow',
+-        title: 'Flow title',
+-        statement: 'Flow statement',
+-        description: 'Flow description',
+-        mode: 'pipeline',
+-        trigger: { kind: 'operation', id: 'alpha::do' },
+-        steps: [
+-          { target: { kind: 'operation', id: 'alpha::do' }, action: null },
+-          { target: { kind: 'text', id: 'free text' }, action: null },
+-          { target: { kind: 'flow', id: 'other' }, action: 'then' },
+-        ],
+-        preserves: ['inv'],
+-      },
+-    ])
+-  })
+-
+-  it('reports schema validation failures for both reports', () => {
+-    const invalidMap = parseAelSpec(
+-      { ...validMapReport(), components: 'not-an-array' },
+-      validInspectReport(),
+-    )
+-    expect(invalidMap.ok).toBe(false)
+-    if (!invalidMap.ok) {
+-      expect(invalidMap.issues[0]).toContain('ael map --json')
+-    }
+-
+-    const invalidInspect = parseAelSpec(validMapReport(), {
+-      ...validInspectReport(),
+-      matches: [{ entity: { key: { kind: 'flow', id: 'broken' } } }],
+-    })
+-    expect(invalidInspect.ok).toBe(false)
+-    if (!invalidInspect.ok) {
+-      expect(invalidInspect.issues[0]).toContain('ael inspect --all --json')
+-    }
+-  })
+-})
+diff --git a/src/worker/parser/ael-spec.ts b/src/worker/parser/ael-spec.ts
+deleted file mode 100644
+index a05490a..0000000
+--- a/src/worker/parser/ael-spec.ts
++++ /dev/null
+@@ -1,229 +0,0 @@
+-import type {
+-  AelComponent,
+-  AelComponentUse,
+-  AelFlow,
+-  AelFlowStep,
+-  AelFlowTarget,
+-  AelImplBinding,
+-  AelInvariant,
+-  AelSpecSnapshot,
+-} from '@shared-contracts/domain'
+-import {
+-  type AelMapReport,
+-  type AelShowEntityDetail,
+-  type AelShowQueryReport,
+-  aelMapReportSchema,
+-  aelShowQueryReportSchema,
+-} from '@shared-contracts/schemas/ael-cli'
+-import type { ZodError } from 'zod'
+-
+-export type ParseAelSpecResult =
+-  | { readonly ok: true; readonly snapshot: AelSpecSnapshot }
+-  | { readonly ok: false; readonly issues: readonly string[] }
+-
+-function formatIssues(prefix: string, error: ZodError): string[] {
+-  return error.issues.map((issue) => {
+-    const path = issue.path.length > 0 ? ` at ${String(issue.path.join('.'))}` : ''
+-    return `${prefix}${path}: ${issue.message}`
+-  })
+-}
+-
+-function normalizeFlowTarget(value: unknown): AelFlowTarget | null {
+-  if (typeof value === 'string') {
+-    return { kind: 'text', id: value }
+-  }
+-  if (value !== null && typeof value === 'object' && 'kind' in value && 'id' in value) {
+-    const kind = (value as { kind?: unknown }).kind
+-    const id = (value as { id?: unknown }).id
+-    if (typeof kind === 'string' && typeof id === 'string') {
+-      return { kind, id }
+-    }
+-  }
+-  return null
+-}
+-
+-function normalizeFlowStep(step: unknown): AelFlowStep | null {
+-  if (step !== null && typeof step === 'object' && 'target' in step && !('kind' in step)) {
+-    const record = step as { target?: unknown; action?: unknown }
+-    const target = normalizeFlowTarget(record.target)
+-    if (!target) {
+-      return null
+-    }
+-    return { target, action: typeof record.action === 'string' ? record.action : null }
+-  }
+-  const target = normalizeFlowTarget(step)
+-  return target ? { target, action: null } : null
+-}
+-
+-function getComponentBody(detail: AelShowEntityDetail | undefined) {
+-  const body = detail?.entity.body
+-  if (body && typeof body === 'object' && 'Component' in body) {
+-    return body.Component
+-  }
+-  return undefined
+-}
+-
+-function getInvariantBody(detail: AelShowEntityDetail) {
+-  const body = detail.entity.body
+-  if (body && typeof body === 'object' && 'Invariant' in body) {
+-    return body.Invariant
+-  }
+-  return undefined
+-}
+-
+-function getFlowBody(detail: AelShowEntityDetail) {
+-  const body = detail.entity.body
+-  if (body && typeof body === 'object' && 'Flow' in body) {
+-    return body.Flow
+-  }
+-  return undefined
+-}
+-
+-function normalizeComponentUse(
+-  sourceComponentId: string,
+-  use: NonNullable<NonNullable<ReturnType<typeof getComponentBody>>['uses']>[number],
+-): AelComponentUse | null {
+-  if ('target' in use) {
+-    const purpose = 'purpose' in use && typeof use.purpose === 'string' ? use.purpose : null
+-    const via = 'via' in use && Array.isArray(use.via) ? use.via.map((ref) => ref.id) : []
+-    return {
+-      sourceComponentId,
+-      targetComponentId: use.target.id,
+-      purpose,
+-      via,
+-    }
+-  }
+-  return {
+-    sourceComponentId,
+-    targetComponentId: use.id,
+-    purpose: null,
+-    via: [],
+-  }
+-}
+-
+-function normalizeComponentForbid(
+-  forbid: NonNullable<NonNullable<ReturnType<typeof getComponentBody>>['forbids']>[number],
+-): string {
+-  return 'target' in forbid ? forbid.target.id : forbid.id
+-}
+-
+-export function buildAelSnapshot(map: AelMapReport, inspect: AelShowQueryReport): AelSpecSnapshot {
+-  const details = new Map<string, AelShowEntityDetail>()
+-  for (const detail of inspect.matches) {
+-    details.set(`${detail.entity.key.kind}:${detail.entity.key.id}`, detail)
+-  }
+-
+-  const mapComponentIds = new Set(map.components.map((component) => component.id))
+-  const externalIds = (map.external_components ?? []).filter((id) => !mapComponentIds.has(id))
+-
+-  const components: AelComponent[] = []
+-  const bindings: AelImplBinding[] = []
+-  const uses: AelComponentUse[] = []
+-
+-  const componentSeeds = [
+-    ...map.components.map((component) => ({
+-      id: component.id,
+-      mapComponent: component as typeof component | undefined,
+-      external: false,
+-    })),
+-    ...externalIds.map((id) => ({ id, mapComponent: undefined, external: true })),
+-  ].sort((left, right) => left.id.localeCompare(right.id))
+-
+-  for (const seed of componentSeeds) {
+-    const detail = details.get(`component:${seed.id}`)
+-    const body = getComponentBody(detail)
+-    const owns = detail?.impl_binding?.owns ?? seed.mapComponent?.owns ?? []
+-    const packages = detail?.impl_binding?.packages ?? []
+-    const ownPurposes = detail?.impl_binding?.own_purposes ?? {}
+-
+-    const forbids =
+-      seed.mapComponent?.forbids ?? (body?.forbids ?? []).map(normalizeComponentForbid)
+-
+-    components.push({
+-      id: seed.id,
+-      title: detail?.entity.title ?? seed.id,
+-      statement: seed.mapComponent?.statement ?? detail?.entity.statement ?? '',
+-      description: detail?.entity.description ?? null,
+-      parent: seed.mapComponent?.parent ?? body?.parent?.id ?? null,
+-      external: seed.external || (body?.external ?? false),
+-      runtime: body?.runtime ?? null,
+-      visibility: body?.visibility ?? null,
+-      forbids: [...forbids],
+-    })
+-
+-    bindings.push({
+-      componentId: seed.id,
+-      owns: [...owns],
+-      packages: [...packages],
+-      ownPurposes: { ...ownPurposes },
+-    })
+-
+-    for (const use of body?.uses ?? []) {
+-      const normalized = normalizeComponentUse(seed.id, use)
+-      if (normalized) {
+-        uses.push(normalized)
+-      }
+-    }
+-  }
+-
+-  uses.sort((left, right) => {
+-    return (
+-      left.sourceComponentId.localeCompare(right.sourceComponentId) ||
+-      left.targetComponentId.localeCompare(right.targetComponentId) ||
+-      (left.purpose ?? '').localeCompare(right.purpose ?? '')
+-    )
+-  })
+-
+-  const invariants: AelInvariant[] = inspect.matches
+-    .filter((detail) => detail.entity.key.kind === 'invariant')
+-    .map((detail) => {
+-      const body = getInvariantBody(detail)
+-      return {
+-        id: detail.entity.key.id,
+-        title: detail.entity.title,
+-        statement: detail.entity.statement,
+-        category: body?.category ?? null,
+-        scope: (body?.scope ?? []).map((ref) => ref.id),
+-      }
+-    })
+-    .sort((left, right) => left.id.localeCompare(right.id))
+-
+-  const flows: AelFlow[] = inspect.matches
+-    .filter((detail) => detail.entity.key.kind === 'flow')
+-    .map((detail) => {
+-      const body = getFlowBody(detail)
+-      const steps = (body?.steps ?? [])
+-        .map(normalizeFlowStep)
+-        .filter((step): step is AelFlowStep => step !== null)
+-      return {
+-        id: detail.entity.key.id,
+-        title: detail.entity.title,
+-        statement: detail.entity.statement,
+-        description: detail.entity.description ?? null,
+-        mode: body?.mode ?? 'pipeline',
+-        trigger: normalizeFlowTarget(body?.trigger),
+-        steps,
+-        preserves: (body?.preserves ?? []).map((ref) => ref.id),
+-      }
+-    })
+-    .sort((left, right) => left.id.localeCompare(right.id))
+-
+-  return { components, bindings, uses, invariants, flows }
+-}
+-
+-export function parseAelSpec(mapData: unknown, inspectData: unknown): ParseAelSpecResult {
+-  const mapResult = aelMapReportSchema.safeParse(mapData)
+-  if (!mapResult.success) {
+-    return { ok: false, issues: formatIssues('ael map --json', mapResult.error) }
+-  }
+-
+-  const inspectResult = aelShowQueryReportSchema.safeParse(inspectData)
+-  if (!inspectResult.success) {
+-    return {
+-      ok: false,
+-      issues: formatIssues('ael inspect --all --json', inspectResult.error),
+-    }
+-  }
+-
+-  return { ok: true, snapshot: buildAelSnapshot(mapResult.data, inspectResult.data) }
+-}
+diff --git a/src/worker/parser/index.ts b/src/worker/parser/index.ts
+deleted file mode 100644
+index 98cd136..0000000
+--- a/src/worker/parser/index.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export { buildAelSnapshot, type ParseAelSpecResult, parseAelSpec } from './ael-spec'
