@@ -1,9 +1,63 @@
 {
   "entities": {
+    "invariant.ael_cli_runner_boundary": {
+      "verifier_files": {
+        "src/worker/ael-runner/runner.test.ts": {
+          "content_hash": "8ddf2361b746c3bec92ddaa3f1f0ffad0c55925a788898bc4c4b552a1a523adc"
+        }
+      }
+    },
+    "invariant.drizzle_migrate_on_boot": {
+      "verifier_files": {
+        "src/main/db/database.test.ts": {
+          "content_hash": "cbac2fa4963f17e8bcd0313da5f4bd6345ff37f04896d1a512ed7582d9ff0f17"
+        }
+      }
+    },
     "invariant.gh_cli_token_reuse": {
       "verifier_files": {
         "src/main/security/gh-cli/token.test.ts": {
           "content_hash": "6c1328cfd63979fafceac00aee9c7696b618df7b292edfd8748c218c50da6638"
+        }
+      }
+    },
+    "invariant.keyring_memory_fallback": {
+      "verifier_files": {
+        "src/main/security/auth/service.test.ts": {
+          "content_hash": "64a2def83e664767343da15deb424baa83db95c92c373e3f7ef93a8767d34a62"
+        },
+        "src/main/security/keychain/pat-store.test.ts": {
+          "content_hash": "df06613ab9582b8c129b024c606ed56ab5b5c2235a4df4e9a000194aa4b6f0d3"
+        }
+      }
+    },
+    "invariant.orpc_zod_validation": {
+      "verifier_files": {
+        "src/main/rpc/rpc.test.ts": {
+          "content_hash": "eda3b52a5a81413f641501a4fca2e0546db4a3f4bd62e2a1fc25caf4fbce3339"
+        }
+      }
+    },
+    "invariant.renderer_fsd_direction": {
+      "verifier_files": {
+        "scripts/check-ael-violations.mjs": {
+          "content_hash": "5c1ca7236c4cd0a365e3cdcaf79bc0aa525a51aba0e5ee49a98abf177038bc35"
+        },
+        "test/ael-violations/fsd-entities-imports-features/expected.json": {
+          "content_hash": "312e6205cebbea2b285dda6f17b73c33012da508a917fd6ae26170e703ea6688"
+        }
+      }
+    },
+    "invariant.renderer_import_isolation": {
+      "verifier_files": {
+        "scripts/check-ael-violations.mjs": {
+          "content_hash": "5c1ca7236c4cd0a365e3cdcaf79bc0aa525a51aba0e5ee49a98abf177038bc35"
+        },
+        "test/ael-violations/renderer-imports-main/expected.json": {
+          "content_hash": "5fb2a1ac80e3b3b1dd5ae65c8df2db80a17cb4c7667af3cdf1eac71e7992ad96"
+        },
+        "test/ael-violations/renderer-imports-worker/expected.json": {
+          "content_hash": "5fb2a1ac80e3b3b1dd5ae65c8df2db80a17cb4c7667af3cdf1eac71e7992ad96"
         }
       }
     },
@@ -25,6 +79,29 @@
       "verifier_files": {
         "src/main/rpc/auth-rpc.test.ts": {
           "content_hash": "2bf42db88c0e068ea9713286449352a8bdffae204995fadc936e69cccda440a0"
+        }
+      }
+    },
+    "invariant.watcher_debounce_window": {
+      "verifier_files": {
+        "src/worker/watcher/watcher.test.ts": {
+          "content_hash": "0a0938b77a2607c1f7439ff7fe3f648980aad87387fa1d55c6e41d3f352ab028"
+        }
+      }
+    },
+    "invariant.workspace_read_only": {
+      "verifier_files": {
+        "e2e/workspace-registration.spec.ts": {
+          "content_hash": "90581885a307fe494cefce62f85bfb364c738e28fd3986f14d7ff0360420a4ed"
+        },
+        "scripts/check-ael-violations.mjs": {
+          "content_hash": "5c1ca7236c4cd0a365e3cdcaf79bc0aa525a51aba0e5ee49a98abf177038bc35"
+        },
+        "src/main/workspace/read-only-git.test.ts": {
+          "content_hash": "f52b74f393e1f7b1f44bfa481ac8bec62d3cab2ff6f6353c3c4b62ac1ca9450b"
+        },
+        "test/ael-violations/workspace-write-api-import/expected.json": {
+          "content_hash": "5fb2a1ac80e3b3b1dd5ae65c8df2db80a17cb4c7667af3cdf1eac71e7992ad96"
         }
       }
     },

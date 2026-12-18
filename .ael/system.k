@@ -585,19 +585,45 @@ impl.Bind(ref.invariant("sandboxed_renderer_window")) {
 }
 
 impl.Bind(ref.invariant("renderer_import_isolation")) {
-    unverified = [impl.Gap { reason = "AEL forbids component edges and Steiger checks FSD direction, but no Vitest regression test exists yet." }]
+    verified_by = [
+        impl.file("scripts/check-ael-violations.mjs", purpose = "Runs the renderer import regression fixtures in CI.")
+        impl.file("test/ael-violations/renderer-imports-main/expected.json", purpose = "Asserts a Renderer import of Main fails ael check with arch/forbidden-dep.")
+        impl.file("test/ael-violations/renderer-imports-worker/expected.json", purpose = "Asserts a Renderer import of Worker fails ael check with arch/forbidden-dep.")
+    ]
+    unverified = [impl.Gap { reason = "No test asserts that Renderer source never imports Electron or Node.js built-ins." }]
+}
+
+impl.Bind(ref.invariant("renderer_fsd_direction")) {
+    verified_by = [
+        impl.file("scripts/check-ael-violations.mjs", purpose = "Runs the FSD violation regression fixture through Steiger in CI.")
+        impl.file("test/ael-violations/fsd-entities-imports-features/expected.json", purpose = "Asserts Steiger fails with fsd/forbidden-imports when entities imports features.")
+    ]
+}
+
+impl.Bind(ref.invariant("renderer_orpc_only")) {
+    unverified = [impl.Gap { reason = "No test asserts that Renderer modules reach Main or UtilityProcess only through src/renderer/shared/api; AEL only forbids direct Main and Worker imports." }]
 }
 
 impl.Bind(ref.invariant("orpc_zod_validation")) {
-    unverified = [impl.Gap { reason = "oRPC procedures and Zod schemas are not implemented yet." }]
+    verified_by = [impl.file("src/main/rpc/rpc.test.ts", purpose = "Asserts invalid oRPC input returns BAD_REQUEST and invalid output returns Output validation failed.")]
 }
 
 impl.Bind(ref.invariant("no_local_tcp_ports")) {
-    unverified = [impl.Gap { reason = "No process-level test inspects listening sockets yet." }]
+    unverified = [impl.Gap { reason = "rpc.test.ts spies on net.Server.listen for one MessagePort RPC call, but no process-level test inspects listening sockets for Main, UtilityProcess, and Renderer." }]
+}
+
+impl.Bind(ref.invariant("heavy_work_off_main")) {
+    unverified = [impl.Gap { reason = "No test measures Main-thread latency or asserts offloading; workspace Git reads currently execute asynchronously in Main." }]
 }
 
 impl.Bind(ref.invariant("workspace_read_only")) {
-    unverified = [impl.Gap { reason = "No E2E test compares the fixture repository before and after operations yet." }]
+    verified_by = [
+        impl.file("src/main/workspace/read-only-git.test.ts", purpose = "Asserts write-capable Git commands are rejected and read-only commands leave the working tree unchanged.")
+        impl.file("e2e/workspace-registration.spec.ts", purpose = "Registers and unregisters a fixture workspace and asserts its Git snapshot is unchanged before and after.")
+        impl.file("scripts/check-ael-violations.mjs", purpose = "Runs the workspace-write-api-import fixture asserting AEL rejects workspace write package imports.")
+        impl.file("test/ael-violations/workspace-write-api-import/expected.json", purpose = "Asserts arch/forbidden-dep is reported for write-file-atomic imports.")
+    ]
+    unverified = [impl.Gap { reason = "No test asserts that GitHub REST and update-check clients only issue GET requests or that failed syncs leave GitHub untouched." }]
 }
 
 impl.Bind(ref.invariant("tokens_never_plaintext")) {
@@ -613,13 +639,41 @@ impl.Bind(ref.invariant("gh_cli_token_reuse")) {
 }
 
 impl.Bind(ref.invariant("read_only_github_scopes")) {
-    unverified = [impl.Gap { reason = "GitHub authentication is not implemented yet." }]
+    unverified = [impl.Gap { reason = "GitHub auth and sync are implemented, but no code verifies requested or granted token scopes; the UI only recommends fine-grained read-only PAT permissions." }]
+}
+
+impl.Bind(ref.invariant("keyring_memory_fallback")) {
+    verified_by = [
+        impl.file("src/main/security/auth/service.test.ts", purpose = "Asserts the PAT stays in memory when the keyring is unavailable, is never persisted, and is lost across sessions.")
+        impl.file("src/main/security/keychain/pat-store.test.ts", purpose = "Asserts PatStore stores the PAT only in memory when safeStorage is unavailable.")
+    ]
+}
+
+impl.Bind(ref.invariant("worker_process_isolation")) {
+    unverified = [impl.Gap { reason = "No test asserts that watcher, parser, impact, layout, and AEL execution run only inside Electron UtilityProcess; worker tests exercise the RPC router in-process." }]
 }
 
 impl.Bind(ref.invariant("no_sync_fs_on_main")) {
-    unverified = [impl.Gap { reason = "UtilityProcess offloading is not implemented yet." }]
+    unverified = [impl.Gap { reason = "No test enforces that Main request handlers avoid synchronous filesystem calls; current Main code uses async fs/promises and execFile." }]
 }
 
 impl.Bind(ref.invariant("ael_cli_runner_boundary")) {
-    unverified = [impl.Gap { reason = "The bundled AEL runner is not implemented yet." }]
+    verified_by = [impl.file("src/worker/ael-runner/runner.test.ts", purpose = "Asserts only read-only ael subcommands are allowed, commands add --no-daemon, and timeouts kill the process.")]
+    unverified = [impl.Gap { reason = "No test asserts that modules outside src/worker/ael-runner never spawn the bundled ael binary." }]
+}
+
+impl.Bind(ref.invariant("drizzle_migrate_on_boot")) {
+    verified_by = [impl.file("src/main/db/database.test.ts", purpose = "Asserts fresh and reopened databases have bundled Drizzle migrations applied without re-applying them.")]
+}
+
+impl.Bind(ref.invariant("watcher_debounce_window")) {
+    verified_by = [impl.file("src/worker/watcher/watcher.test.ts", purpose = "Asserts the debouncer coalesces bursts within the 150ms window and watchWorkspace delays events until the window elapses.")]
+}
+
+impl.Bind(ref.invariant("deterministic_static_parse")) {
+    unverified = [impl.Gap { reason = "ADR Markdown and Mermaid parser modules are not implemented, and no test asserts deterministic parsing with zero LLM calls." }]
+}
+
+impl.Bind(ref.invariant("shared_contracts_pure")) {
+    unverified = [impl.Gap { reason = "No test inspects src/shared-contracts imports to assert absence of Electron, Node built-ins, and heavy dependencies." }]
 }

@@ -1,10 +1,9 @@
 diff --git a/.ael/system.k b/.ael/system.k
-index 45b1335..7f9d217 100644
 --- a/.ael/system.k
 +++ b/.ael/system.k
-@@ -567,3 +567,5 @@ impl.Bind(ref.invariant("no_sync_fs_on_main")) {
- impl.Bind(ref.invariant("ael_cli_runner_boundary")) {
-     unverified = [impl.Gap { reason = "The bundled AEL runner is not implemented yet." }]
+@@ -621,3 +621,5 @@
+ impl.Bind(ref.invariant("shared_contracts_pure")) {
+     unverified = [impl.Gap { reason = "No test inspects src/shared-contracts imports to assert absence of Electron, Node built-ins, and heavy dependencies." }]
  }
 +
 +# Unapproved spec edit used by the regression suite.
