@@ -1,22 +1,28 @@
-import type {
-  GithubSyncStatus,
-  GithubWorkspaceItems,
-  GithubWorkspaceOpenPullRequestCount,
-  GithubWorkspaceSyncResult,
-  Workspace,
+import {
+  GITHUB_PULL_REQUEST_FILE_LIMIT,
+  type GithubIssueDetail,
+  type GithubPullRequestFiles,
+  type GithubSyncStatus,
+  type GithubWorkspaceItems,
+  type GithubWorkspaceOpenPullRequestCount,
+  type GithubWorkspaceSyncResult,
+  type Workspace,
 } from '@shared-contracts/domain'
 import type {
   GithubSyncCacheRepository,
   GithubSyncResource,
 } from '../../db/repositories/github-cache'
-import type { GithubRestClient } from '../client/rest-client'
-import { mapRawIssues, mapRawPullRequests } from './map'
+import type { GithubClientResult, GithubRestClient } from '../client/rest-client'
+import { GithubRequestError, GithubWorkspaceNotFoundError } from '../errors'
+import { mapRawIssueDetail, mapRawIssues, mapRawPullRequests } from './map'
 
 export interface GithubSyncService {
   syncWorkspace: (workspaceId: string) => Promise<GithubWorkspaceSyncResult>
   syncAllWorkspaces: () => Promise<GithubWorkspaceSyncResult[]>
   listWorkspaceItems: (workspaceId: string) => GithubWorkspaceItems
   listOpenPullRequestCounts: () => GithubWorkspaceOpenPullRequestCount[]
+  getPullRequestFiles: (workspaceId: string, pullNumber: number) => Promise<GithubPullRequestFiles>
+  getIssueDetail: (workspaceId: string, issueNumber: number) => Promise<GithubIssueDetail>
 }
 
 export interface GithubSyncServiceDependencies {
@@ -37,12 +43,41 @@ function mapClientFailure(kind: 'rate-limited' | 'offline' | 'error'): GithubSyn
   return kind
 }
 
+function toFailure<T>(result: Exclude<GithubClientResult<T>, { kind: 'ok' }>): GithubRequestError {
+  switch (result.kind) {
+    case 'rate-limited':
+      return new GithubRequestError('rate-limited', 'GitHub API rate limit exceeded', {
+        retryAt: result.retryAt,
+      })
+    case 'offline':
+      return new GithubRequestError('offline', 'GitHub API is unreachable')
+    case 'error':
+      return new GithubRequestError('error', result.message, { status: result.status })
+    case 'not-modified':
+      return new GithubRequestError('error', 'GitHub API returned not modified', { status: 304 })
+  }
+}
+
 export function createGithubSyncService(
   dependencies: GithubSyncServiceDependencies,
 ): GithubSyncService {
   const { cache, restClient } = dependencies
   const now = dependencies.now ?? (() => new Date())
   const inFlight = new Map<string, Promise<GithubWorkspaceSyncResult>>()
+
+  const requireGithubTarget = (workspaceId: string): WorkspaceTarget => {
+    const workspace = dependencies.findWorkspace(workspaceId)
+    if (!workspace) {
+      throw new GithubWorkspaceNotFoundError(workspaceId)
+    }
+    if (!workspace.issueIntegrationEnabled || !workspace.owner) {
+      throw new GithubRequestError(
+        'unavailable',
+        'GitHub integration is disabled for this workspace',
+      )
+    }
+    return { id: workspace.id, owner: workspace.owner, repo: workspace.name }
+  }
 
   const performSync = async (workspaceId: string): Promise<GithubWorkspaceSyncResult> => {
     const currentTime = now()
@@ -183,6 +218,47 @@ export function createGithubSyncService(
         workspaceId: workspace.id,
         openPullRequestCount: cachedCounts.get(workspace.id) ?? 0,
       }))
+    },
+    getPullRequestFiles: async (workspaceId, pullNumber) => {
+      const target = requireGithubTarget(workspaceId)
+      const result = await restClient.fetchPullRequestFiles({
+        owner: target.owner,
+        repo: target.repo,
+        pullNumber,
+      })
+      if (result.kind !== 'ok') {
+        throw toFailure(result)
+      }
+      const cachedPull = cache
+        .listPullRequests(workspaceId)
+        .find((pullRequest) => pullRequest.number === pullNumber)
+      return {
+        workspaceId,
+        pullNumber,
+        files: result.data.files.map((file) => ({
+          filename: file.filename,
+          previousFilename: file.previous_filename ?? null,
+          status: file.status,
+          additions: file.additions,
+          deletions: file.deletions,
+          changes: file.changes,
+        })),
+        exceedsFileLimit:
+          result.data.exceedsFileLimit ||
+          (cachedPull?.changedFiles ?? 0) > GITHUB_PULL_REQUEST_FILE_LIMIT,
+      }
+    },
+    getIssueDetail: async (workspaceId, issueNumber) => {
+      const target = requireGithubTarget(workspaceId)
+      const result = await restClient.fetchIssueDetail({
+        owner: target.owner,
+        repo: target.repo,
+        issueNumber,
+      })
+      if (result.kind !== 'ok') {
+        throw toFailure(result)
+      }
+      return mapRawIssueDetail(result.data)
     },
   }
 }

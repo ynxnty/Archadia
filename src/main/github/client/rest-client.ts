@@ -1,3 +1,4 @@
+import { GITHUB_PULL_REQUEST_FILE_LIMIT } from '@shared-contracts/domain'
 import { z } from 'zod'
 
 export const GITHUB_API_BASE_URL = 'https://api.github.com'
@@ -17,6 +18,10 @@ const rawIssueSchema = z.object({
   html_url: z.string(),
   closed_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
+  assignees: z
+    .array(z.object({ login: z.string() }))
+    .optional()
+    .default([]),
   pull_request: z.unknown().optional(),
 })
 
@@ -37,11 +42,22 @@ const rawPullRequestSchema = z.object({
   updated_at: z.string().nullable().optional(),
 })
 
+const rawPullFileSchema = z.object({
+  filename: z.string(),
+  previous_filename: z.string().nullable().optional(),
+  status: z.string(),
+  additions: z.number().int().nonnegative().optional().default(0),
+  deletions: z.number().int().nonnegative().optional().default(0),
+  changes: z.number().int().nonnegative().optional().default(0),
+})
+
 const rawIssuesSchema = z.array(rawIssueSchema)
 const rawPullRequestsSchema = z.array(rawPullRequestSchema)
+const rawPullFilesSchema = z.array(rawPullFileSchema)
 
 export type RawGithubIssue = z.infer<typeof rawIssueSchema>
 export type RawGithubPullRequest = z.infer<typeof rawPullRequestSchema>
+export type RawGithubPullFile = z.infer<typeof rawPullFileSchema>
 
 export type GithubClientResult<T> =
   | { kind: 'ok'; data: T; etag: string | null }
@@ -56,11 +72,32 @@ export interface GithubResourceRequest {
   etag?: string | null
 }
 
+export interface GithubIssueDetailRequest {
+  owner: string
+  repo: string
+  issueNumber: number
+}
+
+export interface GithubPullRequestFilesRequest {
+  owner: string
+  repo: string
+  pullNumber: number
+}
+
+export interface GithubPullRequestFilesData {
+  files: RawGithubPullFile[]
+  exceedsFileLimit: boolean
+}
+
 export interface GithubRestClient {
   fetchIssues: (input: GithubResourceRequest) => Promise<GithubClientResult<RawGithubIssue[]>>
   fetchPullRequests: (
     input: GithubResourceRequest,
   ) => Promise<GithubClientResult<RawGithubPullRequest[]>>
+  fetchIssueDetail: (input: GithubIssueDetailRequest) => Promise<GithubClientResult<RawGithubIssue>>
+  fetchPullRequestFiles: (
+    input: GithubPullRequestFilesRequest,
+  ) => Promise<GithubClientResult<GithubPullRequestFilesData>>
 }
 
 export interface GithubRestClientDependencies {
@@ -108,6 +145,17 @@ function buildQuery(): string {
     direction: 'desc',
   })
   return params.toString()
+}
+
+const PULL_FILES_PER_PAGE = 100
+const PULL_FILES_MAX_PAGES = GITHUB_PULL_REQUEST_FILE_LIMIT / PULL_FILES_PER_PAGE
+
+function buildPullFilesPath(owner: string, repo: string, pullNumber: number, page: number): string {
+  const params = new URLSearchParams({
+    per_page: String(PULL_FILES_PER_PAGE),
+    page: String(page),
+  })
+  return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullNumber}/files?${params.toString()}`
 }
 
 export function createGithubRestClient(
@@ -230,5 +278,55 @@ export function createGithubRestClient(
         rawPullRequestsSchema,
         etag,
       ),
+    fetchIssueDetail: ({ owner, repo, issueNumber }) =>
+      request(
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}`,
+        rawIssueSchema,
+        null,
+      ),
+    fetchPullRequestFiles: async ({ owner, repo, pullNumber }) => {
+      const files: RawGithubPullFile[] = []
+      for (let page = 1; page <= PULL_FILES_MAX_PAGES; page += 1) {
+        const result = await request(
+          buildPullFilesPath(owner, repo, pullNumber, page),
+          rawPullFilesSchema,
+          null,
+        )
+        if (result.kind !== 'ok') {
+          return result
+        }
+        files.push(...result.data.slice(0, GITHUB_PULL_REQUEST_FILE_LIMIT - files.length))
+        if (result.data.length < PULL_FILES_PER_PAGE) {
+          return { kind: 'ok', data: { files, exceedsFileLimit: false }, etag: null }
+        }
+      }
+
+      const probe = await request(
+        buildPullFilesPath(owner, repo, pullNumber, PULL_FILES_MAX_PAGES + 1),
+        rawPullFilesSchema,
+        null,
+      )
+      if (probe.kind === 'ok') {
+        return {
+          kind: 'ok',
+          data: {
+            files: files.slice(0, GITHUB_PULL_REQUEST_FILE_LIMIT),
+            exceedsFileLimit: probe.data.length > 0,
+          },
+          etag: null,
+        }
+      }
+      if (probe.kind === 'error' && probe.status === 422) {
+        return {
+          kind: 'ok',
+          data: {
+            files: files.slice(0, GITHUB_PULL_REQUEST_FILE_LIMIT),
+            exceedsFileLimit: false,
+          },
+          etag: null,
+        }
+      }
+      return probe
+    },
   }
 }

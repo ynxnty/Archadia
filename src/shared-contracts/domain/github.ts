@@ -63,3 +63,25 @@ export interface GithubWorkspaceOpenPullRequestCount {
   workspaceId: string
   openPullRequestCount: number
 }
+
+export interface GithubPullFile {
+  filename: string
+  previousFilename: string | null
+  status: string
+  additions: number
+  deletions: number
+  changes: number
+}
+
+export interface GithubPullRequestFiles {
+  workspaceId: string
+  pullNumber: number
+  files: GithubPullFile[]
+  exceedsFileLimit: boolean
+}
+
+export interface GithubIssueDetail extends GithubIssue {
+  assignees: string[]
+}
+
+export const GITHUB_PULL_REQUEST_FILE_LIMIT = 3000

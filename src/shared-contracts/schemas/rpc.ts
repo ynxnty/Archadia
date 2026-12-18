@@ -29,3 +29,22 @@ export const adrNotFoundErrorDataSchema = z.strictObject({
   workspaceId: z.string().min(1),
   adrId: z.string().min(1),
 })
+
+export const githubRequestFailedErrorDataSchema = z.strictObject({
+  kind: z.enum(['rate-limited', 'offline', 'error', 'unavailable']),
+  status: z.number().int().nullable(),
+  retryAt: z.string().min(1).nullable(),
+})
+
+export const disallowedExternalUrlErrorDataSchema = z.strictObject({
+  reason: z.enum(['invalid-url', 'not-github-com']),
+})
+
+export const openExternalUrlInputSchema = z.strictObject({
+  url: z.string().trim().min(1).max(4096),
+})
+
+export const openExternalUrlOutputSchema = z.strictObject({
+  url: z.string().min(1),
+  opened: z.literal(true),
+})

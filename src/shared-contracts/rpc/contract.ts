@@ -18,6 +18,10 @@ import {
 import { appearanceSettingsSchema } from '../schemas/appearance'
 import { githubAuthStatusSchema, setGithubPatInputSchema } from '../schemas/auth'
 import {
+  githubIssueDetailInputSchema,
+  githubIssueDetailSchema,
+  githubPullRequestFilesInputSchema,
+  githubPullRequestFilesSchema,
   githubWorkspaceItemsSchema,
   githubWorkspaceOpenPullRequestCountsSchema,
   githubWorkspaceSyncResultSchema,
@@ -27,9 +31,13 @@ import {
 import {
   adrNotFoundErrorDataSchema,
   appVersionOutputSchema,
+  disallowedExternalUrlErrorDataSchema,
   emptyInputSchema,
+  githubRequestFailedErrorDataSchema,
   invalidAdrDirectoryErrorDataSchema,
   notAGitRepositoryErrorDataSchema,
+  openExternalUrlInputSchema,
+  openExternalUrlOutputSchema,
   workerPingOutputSchema,
   workerUnavailableErrorDataSchema,
   workspaceNotFoundErrorDataSchema,
@@ -69,6 +77,14 @@ const base = oc.errors({
     message: 'The specified ADR was not found',
     data: adrNotFoundErrorDataSchema,
   },
+  [RPC_ERROR_CODES.GITHUB_REQUEST_FAILED]: {
+    message: 'The GitHub API request failed',
+    data: githubRequestFailedErrorDataSchema,
+  },
+  [RPC_ERROR_CODES.DISALLOWED_EXTERNAL_URL]: {
+    message: 'Only github.com URLs can be opened externally',
+    data: disallowedExternalUrlErrorDataSchema,
+  },
 })
 
 export const appContract = {
@@ -106,6 +122,13 @@ export const appContract = {
     setActiveWorkspace: base
       .input(setActiveWorkspaceInputSchema)
       .output(setActiveWorkspaceOutputSchema),
+    pullRequestFiles: base
+      .input(githubPullRequestFilesInputSchema)
+      .output(githubPullRequestFilesSchema),
+    issueDetail: base.input(githubIssueDetailInputSchema).output(githubIssueDetailSchema),
+  },
+  external: {
+    openUrl: base.input(openExternalUrlInputSchema).output(openExternalUrlOutputSchema),
   },
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),

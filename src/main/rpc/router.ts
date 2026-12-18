@@ -1,7 +1,10 @@
 import { implement } from '@orpc/server'
 import { appContract } from '@shared-contracts/rpc'
+import type { ExternalLinkOpener } from '../app/external-links'
+import { DisallowedExternalUrlError } from '../app/external-links'
 import type { UpdateService } from '../app/update-check'
 import type { AppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { GithubRequestError, GithubWorkspaceNotFoundError } from '../github/errors'
 import type { GithubSyncScheduler } from '../github/sync/scheduler'
 import type { GithubSyncService } from '../github/sync/service'
 import type { AuthService } from '../security/auth/service'
@@ -28,6 +31,7 @@ export interface MainRpcDependencies {
   aelVersion?: (() => Promise<string>) | undefined
   aelSpecService?: AelSpecService | undefined
   adrService?: AdrService | undefined
+  externalLinkOpener?: ExternalLinkOpener | undefined
   pickFolder: () => Promise<string | null>
 }
 
@@ -141,6 +145,76 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
         dependencies.githubSyncScheduler.setActiveWorkspace(input.id)
         return { id: input.id }
+      }),
+      pullRequestFiles: os.github.pullRequestFiles.handler(async ({ input, errors }) => {
+        if (!dependencies.githubSyncService) {
+          throw new Error('GitHub sync service is not configured')
+        }
+        try {
+          return await dependencies.githubSyncService.getPullRequestFiles(input.id, input.number)
+        } catch (error) {
+          if (error instanceof GithubWorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof GithubRequestError) {
+            throw errors.GITHUB_REQUEST_FAILED({
+              message: error.message,
+              data: {
+                kind: error.kind,
+                status: error.status,
+                retryAt: error.retryAt,
+              },
+            })
+          }
+          throw error
+        }
+      }),
+      issueDetail: os.github.issueDetail.handler(async ({ input, errors }) => {
+        if (!dependencies.githubSyncService) {
+          throw new Error('GitHub sync service is not configured')
+        }
+        try {
+          return await dependencies.githubSyncService.getIssueDetail(input.id, input.number)
+        } catch (error) {
+          if (error instanceof GithubWorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof GithubRequestError) {
+            throw errors.GITHUB_REQUEST_FAILED({
+              message: error.message,
+              data: {
+                kind: error.kind,
+                status: error.status,
+                retryAt: error.retryAt,
+              },
+            })
+          }
+          throw error
+        }
+      }),
+    },
+    external: {
+      openUrl: os.external.openUrl.handler(async ({ input, errors }) => {
+        if (!dependencies.externalLinkOpener) {
+          throw new Error('External link opener is not configured')
+        }
+        try {
+          return await dependencies.externalLinkOpener.openUrl(input.url)
+        } catch (error) {
+          if (error instanceof DisallowedExternalUrlError) {
+            throw errors.DISALLOWED_EXTERNAL_URL({
+              message: 'Only github.com URLs can be opened externally',
+              data: { reason: error.reason },
+            })
+          }
+          throw error
+        }
       }),
     },
     adr: {

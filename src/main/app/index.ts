@@ -26,6 +26,7 @@ import {
   type WorkspaceWatcherService,
 } from '../workspace/watcher-service'
 import { applyContentSecurityPolicy } from './csp'
+import { createExternalLinkOpener } from './external-links'
 import { attachNavigationPolicy } from './navigation'
 import { createUpdateService } from './update-check'
 import { startUpdateCheckScheduler, type UpdateCheckScheduler } from './update-scheduler'
@@ -154,6 +155,9 @@ app.whenReady().then(() => {
       },
       aelSpecService,
       adrService,
+      externalLinkOpener: createExternalLinkOpener({
+        openExternal: (url) => shell.openExternal(url),
+      }),
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow
