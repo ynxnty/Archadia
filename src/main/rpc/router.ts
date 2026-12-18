@@ -12,6 +12,7 @@ export interface MainRpcDependencies {
   workspaceService: WorkspaceService
   authService: AuthService
   updateService?: UpdateService | undefined
+  aelVersion?: (() => Promise<string>) | undefined
   pickFolder: () => Promise<string | null>
 }
 
@@ -66,6 +67,14 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
       status: os.auth.status.handler(() => dependencies.authService.getStatus()),
       setPat: os.auth.setPat.handler(({ input }) => dependencies.authService.setPat(input.token)),
       removePat: os.auth.removePat.handler(() => dependencies.authService.removePat()),
+    },
+    ael: {
+      version: os.ael.version.handler(() => {
+        if (!dependencies.aelVersion) {
+          throw new Error('AEL runner is not configured')
+        }
+        return dependencies.aelVersion()
+      }),
     },
   })
 }

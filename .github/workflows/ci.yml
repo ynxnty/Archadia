@@ -12,9 +12,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  AEL_VERSION: 0.3.0
-
 jobs:
   stage-1:
     name: Stage 1 (static checks & unit tests)
@@ -33,6 +30,8 @@ jobs:
 
       - name: Install pinned AEL CLI
         run: |
+          AEL_VERSION="$(node -p "require('./ael.lock.json').version")"
+          export AEL_VERSION
           curl -fsSL https://ael.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 

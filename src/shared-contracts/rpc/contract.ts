@@ -1,5 +1,6 @@
 import { type ContractRouterClient, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
+import { aelVersionOutputSchema } from '../schemas/ael'
 import { appearanceSettingsSchema } from '../schemas/appearance'
 import { githubAuthStatusSchema, setGithubPatInputSchema } from '../schemas/auth'
 import {
@@ -54,11 +55,17 @@ export const appContract = {
     setPat: base.input(setGithubPatInputSchema).output(githubAuthStatusSchema),
     removePat: base.input(emptyInputSchema).output(githubAuthStatusSchema),
   },
+  ael: {
+    version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
+  },
 } as const
 
 export const workerContract = {
   runtime: {
     ping: base.output(workerPingOutputSchema),
+  },
+  ael: {
+    version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
   },
 } as const
 

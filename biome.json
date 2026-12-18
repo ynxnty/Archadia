@@ -17,7 +17,8 @@
       "biome.json",
       "tsconfig.json",
       "package.json",
-      "!design"
+      "!design",
+      "!src/shared-contracts/schemas/ael/json-schema.json"
     ]
   },
   "formatter": {

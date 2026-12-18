@@ -73,6 +73,7 @@ app.whenReady().then(() => {
     probeGhCli: () => probeGhCli(),
   })
   const updateService = createUpdateService({ currentVersion: app.getVersion() })
+  workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
@@ -80,6 +81,12 @@ app.whenReady().then(() => {
       workspaceService,
       authService,
       updateService,
+      aelVersion: () => {
+        if (!workerConnection) {
+          throw new Error('The background worker is unavailable')
+        }
+        return workerConnection.client.ael.version()
+      },
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow
@@ -93,8 +100,6 @@ app.whenReady().then(() => {
     }),
   )
   attachRendererRpc(rpcHandler)
-
-  workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
 
   updateCheckScheduler = startUpdateCheckScheduler({
     check: () => updateService.check({ force: true }),

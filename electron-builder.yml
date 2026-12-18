@@ -15,6 +15,11 @@ npmRebuild: false
 mac:
   category: public.app-category.developer-tools
   icon: build/icon.png
+  extraResources:
+    - from: resources/ael/darwin-${arch}
+      to: ael
+      filter:
+        - ael
   identity: null
   hardenedRuntime: false
   notarize: false
@@ -33,6 +38,11 @@ dmg:
 linux:
   category: Development
   icon: build/icon.png
+  extraResources:
+    - from: resources/ael/linux-${arch}
+      to: ael
+      filter:
+        - ael
   maintainer: Archadia <archadia@users.noreply.github.com>
   synopsis: Local-first architecture cockpit for issues, pull requests, and ADRs
   target:
@@ -44,6 +54,11 @@ linux:
         - x64
 win:
   icon: build/icon.png
+  extraResources:
+    - from: resources/ael/win32-${arch}
+      to: ael
+      filter:
+        - ael.exe
   artifactName: ${productName}-Setup-${version}.${ext}
   target:
     - target: nsis
