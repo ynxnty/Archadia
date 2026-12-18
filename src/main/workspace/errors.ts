@@ -9,3 +9,13 @@ export class NotAGitRepositoryError extends Error {
     this.reason = reason
   }
 }
+
+export class WorkspaceNotFoundError extends Error {
+  readonly workspaceId: string
+
+  constructor(workspaceId: string) {
+    super(`Workspace not found: ${workspaceId}`)
+    this.name = 'WorkspaceNotFoundError'
+    this.workspaceId = workspaceId
+  }
+}

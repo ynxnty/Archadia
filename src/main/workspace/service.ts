@@ -2,19 +2,28 @@ import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { RegisterWorkspaceResult, Workspace } from '@shared-contracts/domain'
 import type { WorkspaceRepository } from '../db/repositories/workspaces'
-import { type ResolvedRepositoryRoot, readOriginUrl, resolveRepositoryRoot } from './git'
+import { WorkspaceNotFoundError } from './errors'
+import {
+  type ResolvedRepositoryRoot,
+  readCurrentBranch,
+  readOriginUrl,
+  resolveRepositoryRoot,
+} from './git'
 import { parseGitHubOrigin } from './origin'
 
 export interface WorkspaceService {
   register: (path: string) => Promise<RegisterWorkspaceResult>
   list: () => Workspace[]
+  get: (id: string) => Workspace | undefined
   remove: (id: string) => boolean
+  currentBranch: (id: string) => Promise<string | null>
 }
 
 export interface WorkspaceServiceDependencies {
   repository: WorkspaceRepository
   resolveRepositoryRoot?: (path: string) => Promise<ResolvedRepositoryRoot>
   readOriginUrl?: (root: string) => Promise<string | null>
+  readCurrentBranch?: (root: string) => Promise<string | null>
   now?: () => Date
   generateId?: () => string
 }
@@ -24,6 +33,7 @@ export function createWorkspaceService(
 ): WorkspaceService {
   const resolveRoot = dependencies.resolveRepositoryRoot ?? resolveRepositoryRoot
   const readOrigin = dependencies.readOriginUrl ?? readOriginUrl
+  const readBranch = dependencies.readCurrentBranch ?? readCurrentBranch
   const now = dependencies.now ?? (() => new Date())
   const generateId = dependencies.generateId ?? randomUUID
 
@@ -63,6 +73,14 @@ export function createWorkspaceService(
       }
     },
     list: () => dependencies.repository.list(),
+    get: (id) => dependencies.repository.findById(id),
     remove: (id) => dependencies.repository.remove(id),
+    currentBranch: async (id) => {
+      const workspace = dependencies.repository.findById(id)
+      if (!workspace) {
+        throw new WorkspaceNotFoundError(id)
+      }
+      return readBranch(workspace.localPath)
+    },
   }
 }

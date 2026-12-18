@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { NotAGitRepositoryError } from './errors'
+import { isGitExitCode, runReadOnlyGit } from './read-only-git'
 
 export interface ResolvedRepositoryRoot {
   root: string
@@ -17,23 +17,6 @@ function expandHomePath(value: string): string {
     return join(homedir(), value.slice(2))
   }
   return value
-}
-
-function runGit(args: string[]): Promise<string> {
-  return new Promise((resolveOutput, reject) => {
-    execFile(
-      'git',
-      args,
-      { encoding: 'utf8', windowsHide: true, maxBuffer: 1024 * 1024 },
-      (error, stdout) => {
-        if (error) {
-          reject(error)
-          return
-        }
-        resolveOutput(stdout)
-      },
-    )
-  })
 }
 
 function isMissingExecutableError(error: unknown): boolean {
@@ -67,7 +50,7 @@ export async function resolveRepositoryRoot(inputPath: string): Promise<Resolved
 
   let output: string
   try {
-    output = await runGit(['-C', inputRealPath, 'rev-parse', '--show-toplevel'])
+    output = await runReadOnlyGit(['rev-parse', '--show-toplevel'], { cwd: inputRealPath })
   } catch (error) {
     if (isMissingExecutableError(error)) {
       throw new NotAGitRepositoryError('git-unavailable')
@@ -95,10 +78,25 @@ export async function resolveRepositoryRoot(inputPath: string): Promise<Resolved
 
 export async function readOriginUrl(root: string): Promise<string | null> {
   try {
-    const output = await runGit(['-C', root, 'config', '--get', 'remote.origin.url'])
+    const output = await runReadOnlyGit(['config', '--get', 'remote.origin.url'], { cwd: root })
     const originUrl = output.trim()
     return originUrl.length > 0 ? originUrl : null
   } catch {
     return null
+  }
+}
+
+export async function readCurrentBranch(root: string): Promise<string | null> {
+  try {
+    const output = await runReadOnlyGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], {
+      cwd: root,
+    })
+    const branch = output.trim()
+    return branch.length > 0 ? branch : null
+  } catch (error) {
+    if (isGitExitCode(error, 1)) {
+      return null
+    }
+    throw error
   }
 }

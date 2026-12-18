@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { WATCH_EVENT_KINDS } from '../domain/watch'
 
 export const workspaceSchema = z.strictObject({
   id: z.string().min(1),
@@ -32,4 +33,17 @@ export const removeWorkspaceOutputSchema = z.strictObject({
 
 export const pickFolderOutputSchema = z.strictObject({
   path: z.string().min(1).nullable(),
+})
+
+export const workspaceIdInputSchema = z.strictObject({
+  id: z.string().min(1),
+})
+
+export const currentBranchOutputSchema = z.strictObject({
+  branch: z.string().min(1).nullable(),
+})
+
+export const workspaceWatchEventSchema = z.strictObject({
+  workspaceId: z.string().min(1),
+  kind: z.enum(WATCH_EVENT_KINDS),
 })

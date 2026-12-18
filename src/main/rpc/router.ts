@@ -3,13 +3,15 @@ import { appContract } from '@shared-contracts/rpc'
 import type { UpdateService } from '../app/update-check'
 import type { AppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import type { AuthService } from '../security/auth/service'
-import { NotAGitRepositoryError } from '../workspace/errors'
+import { NotAGitRepositoryError, WorkspaceNotFoundError } from '../workspace/errors'
 import type { WorkspaceService } from '../workspace/service'
+import type { WorkspaceWatcherService } from '../workspace/watcher-service'
 
 export interface MainRpcDependencies {
   getVersion: () => string
   appearanceSettings: AppearanceSettingsRepository
   workspaceService: WorkspaceService
+  workspaceWatcherService?: WorkspaceWatcherService | undefined
   authService: AuthService
   updateService?: UpdateService | undefined
   aelVersion?: (() => Promise<string>) | undefined
@@ -54,9 +56,42 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
       }),
       list: os.workspace.list.handler(() => dependencies.workspaceService.list()),
-      remove: os.workspace.remove.handler(({ input }) => ({
-        removed: dependencies.workspaceService.remove(input.id),
-      })),
+      remove: os.workspace.remove.handler(async ({ input }) => {
+        const removed = dependencies.workspaceService.remove(input.id)
+        if (removed) {
+          await dependencies.workspaceWatcherService?.stop(input.id)
+        }
+        return { removed }
+      }),
+      currentBranch: os.workspace.currentBranch.handler(async ({ input, errors }) => {
+        try {
+          return { branch: await dependencies.workspaceService.currentBranch(input.id) }
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      watch: os.workspace.watch.handler(async ({ input, signal, errors }) => {
+        if (!dependencies.workspaceWatcherService) {
+          throw new Error('Workspace watcher is not configured')
+        }
+        try {
+          return await dependencies.workspaceWatcherService.watch(input.id, signal ?? undefined)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
     },
     dialog: {
       pickFolder: os.dialog.pickFolder.handler(async () => ({

@@ -13,6 +13,10 @@ import { probeGhCli } from '../security/gh-cli/token'
 import { createElectronSafeStorage } from '../security/keychain/electron-safe-storage'
 import { createPatStore } from '../security/keychain/pat-store'
 import { createWorkspaceService } from '../workspace/service'
+import {
+  createWorkspaceWatcherService,
+  type WorkspaceWatcherService,
+} from '../workspace/watcher-service'
 import { applyContentSecurityPolicy } from './csp'
 import { attachNavigationPolicy } from './navigation'
 import { createUpdateService } from './update-check'
@@ -51,6 +55,7 @@ function createMainWindow(rendererUrl: string | undefined): BrowserWindow {
 
 let databaseConnection: DatabaseConnection | undefined
 let workerConnection: UtilityWorkerConnection | undefined
+let workspaceWatcherService: WorkspaceWatcherService | undefined
 let updateCheckScheduler: UpdateCheckScheduler | undefined
 
 app.whenReady().then(() => {
@@ -64,6 +69,17 @@ app.whenReady().then(() => {
   const workspaceService = createWorkspaceService({
     repository: createWorkspaceRepository(databaseConnection.db),
   })
+  workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
+  workspaceWatcherService = createWorkspaceWatcherService({
+    findWorkspace: (id) => workspaceService.get(id),
+    watchWorkspace: (input, options) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      const workerOptions = options?.signal ? { signal: options.signal } : {}
+      return workerConnection.client.watcher.watch(input, workerOptions)
+    },
+  })
   const patStore = createPatStore({
     repository: createGithubCredentialRepository(databaseConnection.db),
     safeStorage: createElectronSafeStorage(),
@@ -73,12 +89,12 @@ app.whenReady().then(() => {
     probeGhCli: () => probeGhCli(),
   })
   const updateService = createUpdateService({ currentVersion: app.getVersion() })
-  workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
       appearanceSettings,
       workspaceService,
+      workspaceWatcherService,
       authService,
       updateService,
       aelVersion: () => {
@@ -117,6 +133,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   updateCheckScheduler?.stop()
   updateCheckScheduler = undefined
+  void workspaceWatcherService?.stopAll()
+  workspaceWatcherService = undefined
   workerConnection?.dispose()
   workerConnection = undefined
   databaseConnection?.close()

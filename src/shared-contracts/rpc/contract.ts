@@ -1,4 +1,4 @@
-import { type ContractRouterClient, oc } from '@orpc/contract'
+import { type ContractRouterClient, eventIterator, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
 import { aelVersionOutputSchema } from '../schemas/ael'
 import { appearanceSettingsSchema } from '../schemas/appearance'
@@ -9,15 +9,20 @@ import {
   notAGitRepositoryErrorDataSchema,
   workerPingOutputSchema,
   workerUnavailableErrorDataSchema,
+  workspaceNotFoundErrorDataSchema,
 } from '../schemas/rpc'
 import { checkForUpdatesInputSchema, updateCheckResultSchema } from '../schemas/update'
+import { workerWatchEventSchema, workerWatchInputSchema } from '../schemas/watcher'
 import {
+  currentBranchOutputSchema,
   listWorkspacesOutputSchema,
   pickFolderOutputSchema,
   registerWorkspaceInputSchema,
   registerWorkspaceOutputSchema,
   removeWorkspaceInputSchema,
   removeWorkspaceOutputSchema,
+  workspaceIdInputSchema,
+  workspaceWatchEventSchema,
 } from '../schemas/workspace'
 
 const base = oc.errors({
@@ -28,6 +33,10 @@ const base = oc.errors({
   [RPC_ERROR_CODES.NOT_A_GIT_REPOSITORY]: {
     message: 'The specified path is not a Git repository',
     data: notAGitRepositoryErrorDataSchema,
+  },
+  [RPC_ERROR_CODES.WORKSPACE_NOT_FOUND]: {
+    message: 'The specified workspace was not found',
+    data: workspaceNotFoundErrorDataSchema,
   },
 })
 
@@ -46,6 +55,8 @@ export const appContract = {
     register: base.input(registerWorkspaceInputSchema).output(registerWorkspaceOutputSchema),
     list: base.input(emptyInputSchema).output(listWorkspacesOutputSchema),
     remove: base.input(removeWorkspaceInputSchema).output(removeWorkspaceOutputSchema),
+    currentBranch: base.input(workspaceIdInputSchema).output(currentBranchOutputSchema),
+    watch: base.input(workspaceIdInputSchema).output(eventIterator(workspaceWatchEventSchema)),
   },
   dialog: {
     pickFolder: base.input(emptyInputSchema).output(pickFolderOutputSchema),
@@ -66,6 +77,9 @@ export const workerContract = {
   },
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
+  },
+  watcher: {
+    watch: base.input(workerWatchInputSchema).output(eventIterator(workerWatchEventSchema)),
   },
 } as const
 

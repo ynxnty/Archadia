@@ -16,3 +16,7 @@ export const workerUnavailableErrorDataSchema = z.strictObject({
 export const notAGitRepositoryErrorDataSchema = z.strictObject({
   reason: z.enum(NOT_A_GIT_REPOSITORY_REASONS),
 })
+
+export const workspaceNotFoundErrorDataSchema = z.strictObject({
+  workspaceId: z.string().min(1),
+})
