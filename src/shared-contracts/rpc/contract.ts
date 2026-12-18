@@ -1,6 +1,11 @@
 import { type ContractRouterClient, eventIterator, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
-import { aelVersionOutputSchema } from '../schemas/ael'
+import {
+  aelLoadSpecInputSchema,
+  aelSpecLoadResultSchema,
+  aelSpecViewSchema,
+  aelVersionOutputSchema,
+} from '../schemas/ael'
 import { appearanceSettingsSchema } from '../schemas/appearance'
 import { githubAuthStatusSchema, setGithubPatInputSchema } from '../schemas/auth'
 import {
@@ -85,6 +90,8 @@ export const appContract = {
   },
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
+    spec: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
+    refresh: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
   },
 } as const
 
@@ -94,6 +101,7 @@ export const workerContract = {
   },
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
+    loadSpec: base.input(aelLoadSpecInputSchema).output(aelSpecLoadResultSchema),
   },
   watcher: {
     watch: base.input(workerWatchInputSchema).output(eventIterator(workerWatchEventSchema)),

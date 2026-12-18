@@ -18,6 +18,7 @@ export type WorkspaceWatchSource = (
 export interface WorkspaceWatcherServiceDependencies {
   readonly findWorkspace: (workspaceId: string) => Workspace | undefined
   readonly watchWorkspace: WorkspaceWatchSource
+  readonly onEvent?: ((workspaceId: string, kind: WatchEventKind) => void) | undefined
 }
 
 export interface WorkspaceWatcherService {
@@ -235,6 +236,11 @@ export function createWorkspaceWatcherService(
           }
           if (!stopRequested) {
             queue.push({ workspaceId, kind: result.value.kind })
+            try {
+              dependencies.onEvent?.(workspaceId, result.value.kind)
+            } catch {
+              // Internal listeners must not break the workspace watch stream.
+            }
           }
         }
       } catch (error) {

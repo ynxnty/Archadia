@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
+import { createAelSpecRepository } from '../db/repositories/ael-spec'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
@@ -16,6 +17,7 @@ import { createAuthService } from '../security/auth/service'
 import { probeGhCli } from '../security/gh-cli/token'
 import { createElectronSafeStorage } from '../security/keychain/electron-safe-storage'
 import { createPatStore } from '../security/keychain/pat-store'
+import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
   createWorkspaceWatcherService,
@@ -75,6 +77,16 @@ app.whenReady().then(() => {
     repository: createWorkspaceRepository(databaseConnection.db),
   })
   workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
+  const aelSpecService = createAelSpecService({
+    repository: createAelSpecRepository(databaseConnection.db),
+    findWorkspace: (id) => workspaceService.get(id),
+    loadSpec: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.ael.loadSpec(input)
+    },
+  })
   workspaceWatcherService = createWorkspaceWatcherService({
     findWorkspace: (id) => workspaceService.get(id),
     watchWorkspace: (input, options) => {
@@ -83,6 +95,11 @@ app.whenReady().then(() => {
       }
       const workerOptions = options?.signal ? { signal: options.signal } : {}
       return workerConnection.client.watcher.watch(input, workerOptions)
+    },
+    onEvent: (workspaceId, kind) => {
+      void aelSpecService.handleWatchEvent(workspaceId, kind).catch(() => {
+        // Keep watching even if a single AEL reload fails.
+      })
     },
   })
   const patStore = createPatStore({
@@ -123,6 +140,7 @@ app.whenReady().then(() => {
         }
         return workerConnection.client.ael.version()
       },
+      aelSpecService,
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow
