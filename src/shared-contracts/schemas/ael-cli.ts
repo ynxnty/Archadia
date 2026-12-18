@@ -104,7 +104,6 @@ export const aelMapReportSchema = z.strictObject({
   forbidden_effects: z.array(mapEffectForbidSchema).optional(),
 })
 
-
 const sourceAnchorSchema = z.union([
   z.strictObject({
     kind: z.literal('symbol'),
