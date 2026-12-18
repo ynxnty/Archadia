@@ -32,18 +32,26 @@ export interface WatchWorkspaceOptions {
   readonly subscribe?: WatcherSubscribe | undefined
 }
 
+export interface WatchWorkspaceStream extends AsyncIterableIterator<WatcherEvent> {
+  readonly ready: Promise<void>
+}
+
 const defaultSubscribe: WatcherSubscribe = (directory, callback, options) =>
   parcelWatcher.subscribe(directory, callback, options)
 
 export function watchWorkspace(
   target: WatchTarget,
   options: WatchWorkspaceOptions = {},
-): AsyncIterableIterator<WatcherEvent> {
+): WatchWorkspaceStream {
   const requestedRoot = resolve(target.rootPath)
   const debounceMs = options.debounceMs ?? WATCH_DEBOUNCE_MS
   const subscribe = options.subscribe ?? defaultSubscribe
 
   const queue = new AsyncEventQueue<WatcherEvent>()
+  let resolveReady: () => void = () => {}
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve
+  })
   const debouncer = createKindDebouncer(
     (kinds) => {
       for (const kind of kinds) {
@@ -133,11 +141,15 @@ export function watchWorkspace(
       return
     }
     subscription = created
-  })().catch((error: unknown) => {
-    if (!stopped) {
-      queue.fail(error)
-    }
-  })
+  })()
+    .catch((error: unknown) => {
+      if (!stopped) {
+        queue.fail(error)
+      }
+    })
+    .finally(() => {
+      resolveReady()
+    })
 
   onAbort = () => {
     void close()
@@ -150,6 +162,7 @@ export function watchWorkspace(
   }
 
   return {
+    ready,
     next: () => queue.next(),
     return: async () => {
       await close()

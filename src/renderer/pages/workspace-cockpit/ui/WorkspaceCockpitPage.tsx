@@ -1,44 +1,79 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { UnauthenticatedIssuePrNotice } from '@/features/manage-github-auth'
-import { orpc } from '@/shared/api'
+import type { WorkbenchMode } from '@/features/switch-workbench-mode'
+import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
+import { SpatialCanvas } from '@/widgets/spatial-canvas'
+import { SplitPaneIde } from '@/widgets/split-pane-ide'
+import { WorkspaceHeader } from '@/widgets/workspace-header'
 
 export interface WorkspaceCockpitPageProps {
   workspaceId: string
 }
 
 export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps) {
-  const { theme, toggleTheme } = useUIEnv()
+  const { isDark } = useUIEnv()
   const navigate = useNavigate()
+  const [mode, setMode] = useState<WorkbenchMode>('spatial')
+  const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
+  const workspace = workspacesQuery.data?.find((entry) => entry.id === workspaceId)
+  const branchQuery = useQuery({
+    ...orpc.workspace.currentBranch.queryOptions({ input: { id: workspaceId } }),
+    enabled: workspace !== undefined,
+  })
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
   const authStatus = authStatusQuery.data
+  const { connected: watcherConnected } = useWorkspaceWatch(workspaceId)
 
-  return (
-    <section className="min-h-full flex flex-col items-center justify-center gap-4 p-8">
-      <h1 className="text-xl font-bold tracking-tight">Workspace: {workspaceId}</h1>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="h-8 px-3 rounded-lg border border-slate-300 dark:border-white/10 text-xs font-semibold cursor-pointer"
-        >
-          Theme: {theme}
-        </button>
+  if (!workspace) {
+    return (
+      <section className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
+        {workspacesQuery.isPending ? (
+          <h1 className="text-xl font-bold tracking-tight">Loading workspace…</h1>
+        ) : (
+          <h1 className="text-xl font-bold tracking-tight">Workspace not found</h1>
+        )}
         <Link to="/" className="text-xs font-semibold underline">
           Back to home
         </Link>
+      </section>
+    )
+  }
+
+  return (
+    <div
+      className={`h-screen w-screen flex flex-col overflow-hidden antialiased ${
+        isDark ? 'bg-[#030508] text-[#F0F9FC]' : 'bg-[#F5F9FB] text-slate-900'
+      }`}
+    >
+      <WorkspaceHeader
+        workspace={workspace}
+        branch={branchQuery.data?.branch ?? null}
+        branchLoading={branchQuery.isPending}
+        watcherConnected={watcherConnected}
+        mode={mode}
+        onModeChange={setMode}
+        onGoHome={() => {
+          void navigate({ to: '/' })
+        }}
+      />
+
+      <div className="flex-1 min-h-0 flex flex-col">
+        {authStatus && !authStatus.authenticated && (
+          <div className="p-4 pb-0 shrink-0">
+            <UnauthenticatedIssuePrNotice
+              status={authStatus}
+              onOpenAuth={() => {
+                void navigate({ to: '/github-auth' })
+              }}
+            />
+          </div>
+        )}
+
+        {mode === 'spatial' ? <SpatialCanvas /> : <SplitPaneIde />}
       </div>
-      {authStatus && !authStatus.authenticated && (
-        <div className="w-full max-w-md mt-4">
-          <UnauthenticatedIssuePrNotice
-            status={authStatus}
-            onOpenAuth={() => {
-              void navigate({ to: '/github-auth' })
-            }}
-          />
-        </div>
-      )}
-    </section>
+    </div>
   )
 }

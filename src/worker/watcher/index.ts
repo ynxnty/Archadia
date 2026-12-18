@@ -17,5 +17,6 @@ export {
   type WatcherSubscription,
   type WatchTarget,
   type WatchWorkspaceOptions,
+  type WatchWorkspaceStream,
   watchWorkspace,
 } from './watch'

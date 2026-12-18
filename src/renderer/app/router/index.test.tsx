@@ -6,6 +6,20 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 import { createAppRouter } from './index'
 
+const { routerState } = vi.hoisted(() => ({
+  routerState: {
+    workspaces: [] as Array<{
+      id: string
+      localPath: string
+      name: string
+      owner: string | null
+      issueIntegrationEnabled: boolean
+      createdAt: string
+      lastOpenedAt: string
+    }>,
+  },
+}))
+
 vi.mock('@/shared/api', () => ({
   orpc: {
     app: {
@@ -48,11 +62,18 @@ vi.mock('@/shared/api', () => ({
       list: {
         queryOptions: () => ({
           queryKey: ['workspace', 'list'],
-          queryFn: async () => [],
+          queryFn: async () => routerState.workspaces,
+        }),
+      },
+      currentBranch: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: ['workspace', 'currentBranch', input.id],
+          queryFn: async () => ({ branch: 'main' }),
         }),
       },
     },
   },
+  useWorkspaceWatch: () => ({ connected: true }),
   rpcClient: {
     app: {
       updates: {
@@ -110,6 +131,7 @@ function renderRoute(initialPath: string) {
 
 afterEach(() => {
   cleanup()
+  routerState.workspaces = []
   document.documentElement.classList.remove('dark')
   delete document.documentElement.dataset.theme
   document.documentElement.style.colorScheme = ''
@@ -122,9 +144,23 @@ describe('app router', () => {
     expect(screen.getByRole('heading', { name: 'Archadia' })).toBeTruthy()
   })
 
-  it('renders the workspace route with its workspace id', async () => {
+  it('renders the workspace cockpit header with organization, repository, and branch', async () => {
+    routerState.workspaces = [
+      {
+        id: 'archadia',
+        localPath: '/tmp/archadia',
+        name: 'archadia',
+        owner: 'archadia-fixture',
+        issueIntegrationEnabled: true,
+        createdAt: '2026-12-18T00:00:00.000Z',
+        lastOpenedAt: '2026-12-18T00:00:00.000Z',
+      },
+    ]
     renderRoute('/workspaces/archadia')
-    expect(await screen.findByRole('heading', { name: 'Workspace: archadia' })).toBeTruthy()
+    expect(await screen.findByText('archadia-fixture/archadia')).toBeTruthy()
+    expect((await screen.findByTestId('workspace-branch')).textContent).toBe('main')
+    expect(screen.getByRole('button', { name: 'Return to Home Screen' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Spatial Canvas' })).toBeTruthy()
   })
 
   it('renders the github auth route', async () => {
@@ -133,6 +169,17 @@ describe('app router', () => {
   })
 
   it('navigates from the unauthenticated workspace notice to the github auth page', async () => {
+    routerState.workspaces = [
+      {
+        id: 'archadia',
+        localPath: '/tmp/archadia',
+        name: 'archadia',
+        owner: 'archadia-fixture',
+        issueIntegrationEnabled: true,
+        createdAt: '2026-12-18T00:00:00.000Z',
+        lastOpenedAt: '2026-12-18T00:00:00.000Z',
+      },
+    ]
     renderRoute('/workspaces/archadia')
     const notice = await screen.findByRole('heading', { name: 'GitHub に未認証です' })
     expect(notice).toBeTruthy()

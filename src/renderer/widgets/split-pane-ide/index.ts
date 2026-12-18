@@ -1,1 +1,1 @@
-export {}
+export { SplitPaneIde } from './ui/SplitPaneIde'
