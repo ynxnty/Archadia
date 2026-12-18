@@ -2,6 +2,8 @@ import { implement } from '@orpc/server'
 import { appContract } from '@shared-contracts/rpc'
 import type { UpdateService } from '../app/update-check'
 import type { AppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import type { GithubSyncScheduler } from '../github/sync/scheduler'
+import type { GithubSyncService } from '../github/sync/service'
 import type { AuthService } from '../security/auth/service'
 import { NotAGitRepositoryError, WorkspaceNotFoundError } from '../workspace/errors'
 import type { WorkspaceService } from '../workspace/service'
@@ -14,6 +16,8 @@ export interface MainRpcDependencies {
   workspaceWatcherService?: WorkspaceWatcherService | undefined
   authService: AuthService
   updateService?: UpdateService | undefined
+  githubSyncService?: GithubSyncService | undefined
+  githubSyncScheduler?: Pick<GithubSyncScheduler, 'setActiveWorkspace'> | undefined
   aelVersion?: (() => Promise<string>) | undefined
   pickFolder: () => Promise<string | null>
 }
@@ -102,6 +106,33 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
       status: os.auth.status.handler(() => dependencies.authService.getStatus()),
       setPat: os.auth.setPat.handler(({ input }) => dependencies.authService.setPat(input.token)),
       removePat: os.auth.removePat.handler(() => dependencies.authService.removePat()),
+    },
+    github: {
+      sync: os.github.sync.handler(({ input }) => {
+        if (!dependencies.githubSyncService) {
+          throw new Error('GitHub sync service is not configured')
+        }
+        return dependencies.githubSyncService.syncWorkspace(input.id)
+      }),
+      list: os.github.list.handler(({ input }) => {
+        if (!dependencies.githubSyncService) {
+          throw new Error('GitHub sync service is not configured')
+        }
+        return dependencies.githubSyncService.listWorkspaceItems(input.id)
+      }),
+      openPullRequestCounts: os.github.openPullRequestCounts.handler(() => {
+        if (!dependencies.githubSyncService) {
+          throw new Error('GitHub sync service is not configured')
+        }
+        return dependencies.githubSyncService.listOpenPullRequestCounts()
+      }),
+      setActiveWorkspace: os.github.setActiveWorkspace.handler(({ input }) => {
+        if (!dependencies.githubSyncScheduler) {
+          throw new Error('GitHub sync scheduler is not configured')
+        }
+        dependencies.githubSyncScheduler.setActiveWorkspace(input.id)
+        return { id: input.id }
+      }),
     },
     ael: {
       version: os.ael.version.handler(() => {
