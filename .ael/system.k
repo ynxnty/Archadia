@@ -219,6 +219,10 @@ ael.Component("workspace_write_api") {
     statement = "Represents file, Git, and GitHub write operations that Archadia must never call."
 }
 
+impl.Bind(ref.component("workspace_write_api")) {
+    packages = ["write-file-atomic"]
+}
+
 # ---------------------------------------------------------------------------
 # Requirements
 # ---------------------------------------------------------------------------
@@ -486,6 +490,7 @@ impl.Bind(ref.component("orpc_bridge")) {
 
 impl.Bind(ref.component("main_process")) {
     owns = [impl.glob("src/main/app/**"), impl.glob("src/main/workspace/**")]
+    code = [impl.symbol("createWindowConfig", purpose = "Creates the sandboxed BrowserWindow configuration.")]
 }
 
 impl.Bind(ref.component("keychain_vault")) {

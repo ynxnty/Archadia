@@ -27,6 +27,14 @@
           "content_hash": "2bf42db88c0e068ea9713286449352a8bdffae204995fadc936e69cccda440a0"
         }
       }
+    },
+    "component.main_process": {
+      "signatures": {
+        "src::main::app::window-config::createWindowConfig": {
+          "file": "src/main/app/window-config.ts",
+          "signature_hash": "98905cfc41834d5f8fe74963e80ad581480963ed5feaecb52b02fe84564e1c22"
+        }
+      }
     }
   }
 }

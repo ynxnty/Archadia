@@ -1,0 +1,14 @@
+{
+  "checks": [
+    {
+      "tool": "ael",
+      "exitCode": 0,
+      "rules": []
+    },
+    {
+      "tool": "steiger",
+      "exitCode": 1,
+      "rules": ["fsd/forbidden-imports"]
+    }
+  ]
+}
