@@ -1,9 +1,23 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 import { createAppRouter } from './index'
+
+vi.mock('@/shared/api', () => ({
+  orpc: {
+    app: {
+      version: {
+        queryOptions: () => ({
+          queryKey: ['app', 'version'],
+          queryFn: async () => '1.2.3',
+        }),
+      },
+    },
+  },
+}))
 
 beforeAll(() => {
   window.scrollTo = vi.fn()
@@ -13,11 +27,16 @@ function renderRoute(initialPath: string) {
   const router = createAppRouter({
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
 
   render(
-    <UIEnvProvider initialSettings={{ theme: 'light', motionEnabled: true }}>
-      <RouterProvider router={router} />
-    </UIEnvProvider>,
+    <QueryClientProvider client={queryClient}>
+      <UIEnvProvider initialSettings={{ theme: 'light', motionEnabled: true }}>
+        <RouterProvider router={router} />
+      </UIEnvProvider>
+    </QueryClientProvider>,
   )
 
   return router
@@ -33,7 +52,8 @@ afterEach(() => {
 describe('app router', () => {
   it('renders the home route at /', async () => {
     renderRoute('/')
-    expect(await screen.findByRole('heading', { name: 'Archadia' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Workspace がまだありません' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Archadia' })).toBeTruthy()
   })
 
   it('renders the workspace route with its workspace id', async () => {
@@ -46,13 +66,12 @@ describe('app router', () => {
     expect(await screen.findByRole('heading', { name: 'GitHub Authentication' })).toBeTruthy()
   })
 
-  it('navigates from home to a workspace route', async () => {
-    const router = renderRoute('/')
+  it('toggles the home theme with the keyboard shortcut', async () => {
+    renderRoute('/')
+    await screen.findByRole('heading', { name: 'Workspace がまだありません' })
 
-    const link = await screen.findByRole('link', { name: 'Open workspace' })
-    fireEvent.click(link)
+    fireEvent.keyDown(window, { key: 'L', metaKey: true, shiftKey: true })
 
-    expect(await screen.findByRole('heading', { name: 'Workspace: demo' })).toBeTruthy()
-    expect(router.state.location.pathname).toBe('/workspaces/demo')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 })

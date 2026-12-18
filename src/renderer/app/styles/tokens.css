@@ -32,6 +32,37 @@ body {
   color: var(--fg-default);
 }
 
+.jb-home-root,
+.jb-home-root button,
+.jb-home-root input,
+.jb-home-root pre,
+.jb-home-root svg text {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-ligatures: contextual common-ligatures;
+  font-feature-settings:
+    "liga" 1,
+    "calt" 1;
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pop-in {
+  animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes auroraFloat {
   0%,
   100% {
