@@ -4,6 +4,13 @@ import { aelVersionOutputSchema } from '../schemas/ael'
 import { appearanceSettingsSchema } from '../schemas/appearance'
 import { githubAuthStatusSchema, setGithubPatInputSchema } from '../schemas/auth'
 import {
+  githubWorkspaceItemsSchema,
+  githubWorkspaceOpenPullRequestCountsSchema,
+  githubWorkspaceSyncResultSchema,
+  setActiveWorkspaceInputSchema,
+  setActiveWorkspaceOutputSchema,
+} from '../schemas/github'
+import {
   appVersionOutputSchema,
   emptyInputSchema,
   notAGitRepositoryErrorDataSchema,
@@ -65,6 +72,16 @@ export const appContract = {
     status: base.input(emptyInputSchema).output(githubAuthStatusSchema),
     setPat: base.input(setGithubPatInputSchema).output(githubAuthStatusSchema),
     removePat: base.input(emptyInputSchema).output(githubAuthStatusSchema),
+  },
+  github: {
+    sync: base.input(workspaceIdInputSchema).output(githubWorkspaceSyncResultSchema),
+    list: base.input(workspaceIdInputSchema).output(githubWorkspaceItemsSchema),
+    openPullRequestCounts: base
+      .input(emptyInputSchema)
+      .output(githubWorkspaceOpenPullRequestCountsSchema),
+    setActiveWorkspace: base
+      .input(setActiveWorkspaceInputSchema)
+      .output(setActiveWorkspaceOutputSchema),
   },
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),

@@ -3,8 +3,12 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
+import { createGithubRestClient } from '../github/client/rest-client'
+import { type GithubSyncScheduler, startGithubSyncScheduler } from '../github/sync/scheduler'
+import { createGithubSyncService } from '../github/sync/service'
 import { createMainRpcHandler } from '../rpc/handler'
 import { attachRendererRpc } from '../rpc/renderer-adapter'
 import { createMainRouter } from '../rpc/router'
@@ -57,6 +61,7 @@ let databaseConnection: DatabaseConnection | undefined
 let workerConnection: UtilityWorkerConnection | undefined
 let workspaceWatcherService: WorkspaceWatcherService | undefined
 let updateCheckScheduler: UpdateCheckScheduler | undefined
+let githubSyncScheduler: GithubSyncScheduler | undefined
 
 app.whenReady().then(() => {
   databaseConnection = openAppDatabase(app.getPath('userData'))
@@ -89,6 +94,19 @@ app.whenReady().then(() => {
     probeGhCli: () => probeGhCli(),
   })
   const updateService = createUpdateService({ currentVersion: app.getVersion() })
+  const githubSyncService = createGithubSyncService({
+    cache: createGithubSyncCacheRepository(databaseConnection.db),
+    restClient: createGithubRestClient({
+      baseUrl: process.env.ARCHADIA_GITHUB_API_URL,
+      getAccessToken: async () => (await authService.getAccessToken())?.token ?? null,
+    }),
+    findWorkspace: (id) => workspaceService.get(id),
+    listWorkspaces: () => workspaceService.list(),
+  })
+  githubSyncScheduler = startGithubSyncScheduler({
+    syncAll: () => githubSyncService.syncAllWorkspaces(),
+    syncWorkspace: (id) => githubSyncService.syncWorkspace(id),
+  })
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
@@ -97,6 +115,8 @@ app.whenReady().then(() => {
       workspaceWatcherService,
       authService,
       updateService,
+      githubSyncService,
+      githubSyncScheduler,
       aelVersion: () => {
         if (!workerConnection) {
           throw new Error('The background worker is unavailable')
@@ -131,6 +151,8 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  githubSyncScheduler?.stop()
+  githubSyncScheduler = undefined
   updateCheckScheduler?.stop()
   updateCheckScheduler = undefined
   void workspaceWatcherService?.stopAll()
