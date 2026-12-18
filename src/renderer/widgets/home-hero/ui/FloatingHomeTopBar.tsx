@@ -1,8 +1,17 @@
-import type { GithubAuthStatus } from '@shared-contracts/domain'
-import { AlertTriangle, ArrowUpRight, KeyRound, Moon, RefreshCw, Sun, Tag } from 'lucide-react'
+import type { GithubAuthStatus, UpdateCheckResult } from '@shared-contracts/domain'
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  ExternalLink,
+  KeyRound,
+  Moon,
+  RefreshCw,
+  Sun,
+  Tag,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useUIEnv } from '@/shared/config'
-import { StatusPill } from '@/shared/ui'
+import { StatusPill, type StatusPillStatus } from '@/shared/ui'
 
 function GitHubMark({ className }: { className?: string }) {
   return (
@@ -14,9 +23,21 @@ function GitHubMark({ className }: { className?: string }) {
 
 export interface FloatingHomeTopBarProps {
   version?: string | undefined
+  updateResult?: UpdateCheckResult | undefined
+  checkingForUpdates?: boolean | undefined
   authStatus?: GithubAuthStatus | undefined
   onOpenAuth?: (() => void) | undefined
   onCheckForUpdates?: (() => void) | undefined
+}
+
+function getUpdateStatusPill(updateResult: UpdateCheckResult | undefined): StatusPillStatus {
+  if (updateResult?.status === 'update-available') {
+    return 'Update available'
+  }
+  if (updateResult?.status === 'check-failed') {
+    return 'Check failed'
+  }
+  return 'Up to date'
 }
 
 function getAuthChipMeta(authStatus: GithubAuthStatus) {
@@ -34,6 +55,8 @@ function getAuthChipMeta(authStatus: GithubAuthStatus) {
 
 export function FloatingHomeTopBar({
   version,
+  updateResult,
+  checkingForUpdates = false,
   authStatus,
   onOpenAuth,
   onCheckForUpdates,
@@ -43,6 +66,9 @@ export function FloatingHomeTopBar({
   const rootRef = useRef<HTMLDivElement>(null)
   const versionLabel = version ? `v${version}` : 'v—'
   const authChip = authStatus ? getAuthChipMeta(authStatus) : null
+  const updateAvailable = updateResult?.status === 'update-available'
+  const releaseUrl = updateAvailable ? updateResult.releaseUrl : null
+  const latestVersion = updateAvailable ? updateResult.latestVersion : null
 
   useEffect(() => {
     if (!verOpen) {
@@ -133,7 +159,7 @@ export function FloatingHomeTopBar({
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold">Archadia Desktop</span>
-              <StatusPill status="Up to date" />
+              <StatusPill status={getUpdateStatusPill(updateResult)} />
             </div>
             <div
               className={`text-[10.5px] space-y-1 mb-3 tabular-nums-strict ${
@@ -143,21 +169,38 @@ export function FloatingHomeTopBar({
               <div>Version: {versionLabel} (unsigned preview)</div>
               <div>Runtime: Electron 34 · Node 22</div>
               <div>Channel: GitHub Releases</div>
+              {latestVersion && <div>Latest: v{latestVersion}</div>}
             </div>
+            {releaseUrl && (
+              <a
+                href={releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`w-full mb-2 py-1.5 px-3 rounded-xl border text-[10.5px] font-semibold flex items-center justify-center gap-1.5 ${
+                  isDark
+                    ? 'bg-[#2B8B84]/20 hover:bg-[#2B8B84]/30 border-[#BBE9F4]/25 text-[#BBE9F4]'
+                    : 'bg-[#BBE9F4]/35 hover:bg-[#BBE9F4]/55 border-[#2B8B84]/35 text-[#243D78]'
+                }`}
+              >
+                <ExternalLink className="w-3 h-3" />
+                View release{latestVersion ? ` v${latestVersion}` : ''} on GitHub
+              </a>
+            )}
             <button
               type="button"
               onClick={() => {
                 setVerOpen(false)
                 onCheckForUpdates?.()
               }}
-              className={`w-full py-1.5 rounded-xl border text-[10.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+              disabled={checkingForUpdates}
+              className={`w-full py-1.5 rounded-xl border text-[10.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-default ${
                 isDark
                   ? 'bg-[#0E1620] hover:bg-[#142030] border-white/[0.08] text-[#BBE9F4]'
                   : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
               }`}
             >
-              <RefreshCw className="w-3 h-3" />
-              Check for Updates
+              <RefreshCw className={`w-3 h-3 ${checkingForUpdates ? 'animate-spin' : ''}`} />
+              {checkingForUpdates ? 'Checking…' : 'Check for Updates'}
             </button>
           </div>
         )}

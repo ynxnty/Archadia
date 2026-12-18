@@ -25,8 +25,26 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
   const { isDark, motionEnabled, toggleMotion, triggerToast } = useUIEnv()
   const queryClient = useQueryClient()
   const versionQuery = useQuery(orpc.app.version.queryOptions())
+  const updatesQuery = useQuery(orpc.app.updates.check.queryOptions())
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
+
+  const checkUpdatesMutation = useMutation({
+    mutationFn: () => rpcClient.app.updates.check({ force: true }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(orpc.app.updates.check.queryOptions().queryKey, result)
+      if (result.status === 'update-available' && result.latestVersion) {
+        triggerToast(`Update available · v${result.latestVersion}`)
+      } else if (result.status === 'up-to-date') {
+        triggerToast(`Checked GitHub Releases · v${result.currentVersion} is latest`)
+      } else {
+        triggerToast('Could not check for updates', { tone: 'error' })
+      }
+    },
+    onError: () => {
+      triggerToast('Could not check for updates', { tone: 'error' })
+    },
+  })
 
   const [registerOpen, setRegisterOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -130,8 +148,11 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
       <div className="absolute top-4 right-5 z-30 flex items-center">
         <FloatingHomeTopBar
           version={versionQuery.data}
+          updateResult={updatesQuery.data}
+          checkingForUpdates={updatesQuery.isFetching || checkUpdatesMutation.isPending}
           authStatus={authStatusQuery.data}
           onOpenAuth={onOpenAuth}
+          onCheckForUpdates={() => checkUpdatesMutation.mutate()}
         />
       </div>
 

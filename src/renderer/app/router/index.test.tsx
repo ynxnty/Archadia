@@ -15,6 +15,20 @@ vi.mock('@/shared/api', () => ({
           queryFn: async () => '1.2.3',
         }),
       },
+      updates: {
+        check: {
+          queryOptions: () => ({
+            queryKey: ['app', 'updates', 'check'],
+            queryFn: async () => ({
+              status: 'up-to-date' as const,
+              currentVersion: '1.2.3',
+              latestVersion: '1.2.3',
+              releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.2.3',
+              checkedAt: '2026-12-18T00:00:00.000Z',
+            }),
+          }),
+        },
+      },
     },
     auth: {
       status: {
@@ -40,6 +54,17 @@ vi.mock('@/shared/api', () => ({
     },
   },
   rpcClient: {
+    app: {
+      updates: {
+        check: async () => ({
+          status: 'up-to-date' as const,
+          currentVersion: '1.2.3',
+          latestVersion: '1.2.3',
+          releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.2.3',
+          checkedAt: '2026-12-18T00:00:00.000Z',
+        }),
+      },
+    },
     auth: {
       setPat: async () => {
         throw new Error('not mocked')

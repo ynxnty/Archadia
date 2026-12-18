@@ -1,16 +1,39 @@
 // @vitest-environment jsdom
-import type { Workspace } from '@shared-contracts/domain'
+import type { UpdateCheckResult, Workspace } from '@shared-contracts/domain'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 
-const { versionQueryOptions, authStatusQueryOptions, listQueryOptions, listWorkspaces, rpcClient } =
-  vi.hoisted(() => ({
+const {
+  versionQueryOptions,
+  updatesQueryOptions,
+  authStatusQueryOptions,
+  listQueryOptions,
+  listWorkspaces,
+  refreshUpdateResult,
+  rpcClient,
+} = vi.hoisted(() => {
+  let updateResult: UpdateCheckResult = {
+    status: 'up-to-date',
+    currentVersion: '1.2.3',
+    latestVersion: '1.2.3',
+    releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.2.3',
+    checkedAt: '2026-12-18T00:00:00.000Z',
+  }
+
+  return {
     versionQueryOptions: vi.fn(() => ({
       queryKey: ['app', 'version'],
       queryFn: async () => '1.2.3',
     })),
+    updatesQueryOptions: vi.fn(() => ({
+      queryKey: ['app', 'updates', 'check'],
+      queryFn: async () => updateResult,
+    })),
+    refreshUpdateResult: (next: UpdateCheckResult) => {
+      updateResult = next
+    },
     authStatusQueryOptions: vi.fn(() => ({
       queryKey: ['auth', 'status'],
       queryFn: async () => ({
@@ -27,6 +50,11 @@ const { versionQueryOptions, authStatusQueryOptions, listQueryOptions, listWorks
     })),
     listWorkspaces: vi.fn(async (): Promise<Workspace[]> => []),
     rpcClient: {
+      app: {
+        updates: {
+          check: vi.fn(async (): Promise<UpdateCheckResult> => updateResult),
+        },
+      },
       workspace: {
         remove: vi.fn(async () => ({ removed: true })),
         register: vi.fn(async () => {
@@ -37,13 +65,19 @@ const { versionQueryOptions, authStatusQueryOptions, listQueryOptions, listWorks
         pickFolder: vi.fn(async (): Promise<{ path: string | null }> => ({ path: null })),
       },
     },
-  }))
+  }
+})
 
 vi.mock('@/shared/api', () => ({
   orpc: {
     app: {
       version: {
         queryOptions: versionQueryOptions,
+      },
+      updates: {
+        check: {
+          queryOptions: updatesQueryOptions,
+        },
       },
     },
     auth: {
@@ -112,6 +146,15 @@ function renderHome(
 afterEach(() => {
   cleanup()
   versionQueryOptions.mockClear()
+  updatesQueryOptions.mockClear()
+  refreshUpdateResult({
+    status: 'up-to-date',
+    currentVersion: '1.2.3',
+    latestVersion: '1.2.3',
+    releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.2.3',
+    checkedAt: '2026-12-18T00:00:00.000Z',
+  })
+  rpcClient.app.updates.check.mockClear()
   authStatusQueryOptions.mockClear()
   listWorkspaces.mockResolvedValue([])
   rpcClient.workspace.remove.mockClear()
@@ -207,6 +250,36 @@ describe('HomePage', () => {
 
     expect(screen.getByRole('dialog', { name: 'Select Workspace Folder' })).toBeTruthy()
     expect(screen.getByText('Workspace Preview')).toBeTruthy()
+  })
+
+  it('shows the release link when an update is available and forces a manual check', async () => {
+    refreshUpdateResult({
+      status: 'update-available',
+      currentVersion: '1.2.3',
+      latestVersion: '1.4.0',
+      releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.4.0',
+      checkedAt: '2026-12-18T00:00:00.000Z',
+    })
+    rpcClient.app.updates.check.mockResolvedValue({
+      status: 'up-to-date',
+      currentVersion: '1.2.3',
+      latestVersion: '1.2.3',
+      releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.2.3',
+      checkedAt: '2026-12-18T00:01:00.000Z',
+    })
+    renderHome()
+
+    fireEvent.click(await screen.findByRole('button', { name: /v1\.2\.3/ }))
+    const releaseLink = screen.getByRole('link', { name: 'View release v1.4.0 on GitHub' })
+    expect(releaseLink.getAttribute('href')).toBe(
+      'https://github.com/ynxnty/Archadia/releases/tag/v1.4.0',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Check for Updates/ }))
+    await waitFor(() => {
+      expect(rpcClient.app.updates.check).toHaveBeenCalledWith({ force: true })
+    })
+    expect(await screen.findByText('Checked GitHub Releases · v1.2.3 is latest')).toBeTruthy()
   })
 
   it('shows the auth status chip and opens the auth settings callback', async () => {
