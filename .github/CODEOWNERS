@@ -1,0 +1,3 @@
+# Architecture spec and CI gate require Code Owner review.
+/.ael/ @ynxnty
+/.github/ @ynxnty
