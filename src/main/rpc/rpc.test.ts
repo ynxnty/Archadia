@@ -7,8 +7,22 @@ import { type AnyRouter, implement } from '@orpc/server'
 import type { AppRpcClient } from '@shared-contracts/rpc'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { createInMemoryDatabase } from '../db/database'
+import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createMainRpcHandler } from './handler'
 import { createMainRouter } from './router'
+
+function createTestRouter(getVersion: () => string) {
+  const database = createInMemoryDatabase()
+
+  return {
+    router: createMainRouter({
+      getVersion,
+      appearanceSettings: createAppearanceSettingsRepository(database.db),
+    }),
+    close: () => database.close(),
+  }
+}
 
 function connect<TClient = unknown>(router: AnyRouter) {
   const { port1: serverPort, port2: clientPort } = new MessageChannel()
@@ -31,18 +45,65 @@ function connect<TClient = unknown>(router: AnyRouter) {
 
 describe('app RPC over MessagePort', () => {
   it('calls app.version and returns the injected version', async () => {
-    const connection = connect<AppRpcClient>(createMainRouter({ getVersion: () => '9.9.9' }))
+    const testRouter = createTestRouter(() => '9.9.9')
+    const connection = connect<AppRpcClient>(testRouter.router)
 
     try {
       await expect(connection.client.app.version()).resolves.toBe('9.9.9')
       await expect(connection.client.app.version({})).resolves.toBe('9.9.9')
     } finally {
       connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('persists appearance settings through app.appearance procedures', async () => {
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      await expect(connection.client.app.appearance.get()).resolves.toEqual({
+        theme: 'light',
+        motionEnabled: true,
+      })
+
+      await expect(
+        connection.client.app.appearance.set({ theme: 'dark', motionEnabled: false }),
+      ).resolves.toEqual({
+        theme: 'dark',
+        motionEnabled: false,
+      })
+
+      await expect(connection.client.app.appearance.get()).resolves.toEqual({
+        theme: 'dark',
+        motionEnabled: false,
+      })
+    } finally {
+      connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('rejects invalid appearance settings with a typed BAD_REQUEST error', async () => {
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      const error = await connection.client.app.appearance
+        .set({ theme: 'sepia', motionEnabled: true } as never)
+        .catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(ORPCError)
+      expect(error).toMatchObject({ code: 'BAD_REQUEST', message: 'Input validation failed' })
+    } finally {
+      connection.close()
+      testRouter.close()
     }
   })
 
   it('rejects invalid input with a typed BAD_REQUEST error from Zod', async () => {
-    const connection = connect<AppRpcClient>(createMainRouter({ getVersion: () => '1.0.0' }))
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
 
     try {
       const error = await connection.client.app
@@ -56,11 +117,13 @@ describe('app RPC over MessagePort', () => {
       expect(issues?.length ?? 0).toBeGreaterThan(0)
     } finally {
       connection.close()
+      testRouter.close()
     }
   })
 
   it('rejects invalid output with Zod before returning it to the renderer', async () => {
-    const connection = connect<AppRpcClient>(createMainRouter({ getVersion: () => '' }))
+    const testRouter = createTestRouter(() => '')
+    const connection = connect<AppRpcClient>(testRouter.router)
 
     try {
       await expect(connection.client.app.version()).rejects.toMatchObject({
@@ -69,6 +132,7 @@ describe('app RPC over MessagePort', () => {
       })
     } finally {
       connection.close()
+      testRouter.close()
     }
   })
 

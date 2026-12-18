@@ -1,1 +1,1 @@
-export {}
+export { HomePage } from './ui/HomePage'
