@@ -4,14 +4,27 @@ import { appearanceSettingsSchema } from '../schemas/appearance'
 import {
   appVersionOutputSchema,
   emptyInputSchema,
+  notAGitRepositoryErrorDataSchema,
   workerPingOutputSchema,
   workerUnavailableErrorDataSchema,
 } from '../schemas/rpc'
+import {
+  listWorkspacesOutputSchema,
+  pickFolderOutputSchema,
+  registerWorkspaceInputSchema,
+  registerWorkspaceOutputSchema,
+  removeWorkspaceInputSchema,
+  removeWorkspaceOutputSchema,
+} from '../schemas/workspace'
 
 const base = oc.errors({
   [RPC_ERROR_CODES.WORKER_UNAVAILABLE]: {
     message: 'The background worker is unavailable',
     data: workerUnavailableErrorDataSchema,
+  },
+  [RPC_ERROR_CODES.NOT_A_GIT_REPOSITORY]: {
+    message: 'The specified path is not a Git repository',
+    data: notAGitRepositoryErrorDataSchema,
   },
 })
 
@@ -22,6 +35,14 @@ export const appContract = {
       get: base.input(emptyInputSchema).output(appearanceSettingsSchema),
       set: base.input(appearanceSettingsSchema).output(appearanceSettingsSchema),
     },
+  },
+  workspace: {
+    register: base.input(registerWorkspaceInputSchema).output(registerWorkspaceOutputSchema),
+    list: base.input(emptyInputSchema).output(listWorkspacesOutputSchema),
+    remove: base.input(removeWorkspaceInputSchema).output(removeWorkspaceOutputSchema),
+  },
+  dialog: {
+    pickFolder: base.input(emptyInputSchema).output(pickFolderOutputSchema),
   },
 } as const
 

@@ -1,2 +1,3 @@
 export * from './appearance'
 export * from './errors'
+export * from './workspace'

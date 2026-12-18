@@ -1,5 +1,6 @@
 export const RPC_ERROR_CODES = {
   WORKER_UNAVAILABLE: 'WORKER_UNAVAILABLE',
+  NOT_A_GIT_REPOSITORY: 'NOT_A_GIT_REPOSITORY',
 } as const
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[keyof typeof RPC_ERROR_CODES] | (string & {})
