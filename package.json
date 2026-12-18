@@ -17,6 +17,7 @@
     "format": "biome check --write .",
     "steiger": "node scripts/run-steiger.mjs ./src/renderer",
     "test": "vitest run",
+    "test:ael": "node scripts/check-ael-violations.mjs",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate --config src/main/db/drizzle.config.ts",
     "check": "npm run lint && npm run typecheck && npm run steiger && npm run test",

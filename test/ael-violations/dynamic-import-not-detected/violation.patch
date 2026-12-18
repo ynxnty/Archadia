@@ -1,0 +1,10 @@
+diff --git a/src/renderer/app/dynamic-import.ts b/src/renderer/app/dynamic-import.ts
+new file mode 100644
+index 0000000..11f0d92
+--- /dev/null
++++ b/src/renderer/app/dynamic-import.ts
+@@ -0,0 +1,4 @@
++export async function loadMainModule(moduleName: string) {
++  const loaded = await import(`../../main/app/${moduleName}`)
++  return loaded
++}

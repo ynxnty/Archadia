@@ -37,6 +37,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - run: ael check
+      - name: Run AEL violation regression tests
+        run: npm run test:ael
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run steiger

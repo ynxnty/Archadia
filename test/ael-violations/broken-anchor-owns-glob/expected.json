@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "tool": "ael",
+      "exitCode": 1,
+      "rules": ["bind/broken-anchor"]
+    }
+  ]
+}

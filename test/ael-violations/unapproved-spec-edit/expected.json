@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "tool": "ael",
+      "exitCode": 3,
+      "rules": ["spec/readonly"]
+    }
+  ]
+}
