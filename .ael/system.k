@@ -12,6 +12,13 @@ ael.Component("renderer_fsd") {
     statement = "Presents the workspace cockpit and UI flows through isolated React feature slices."
     description = "Owns the FSD layers app, pages, widgets, features, entities, and shared under src/renderer."
     satisfies = [ref.requirement("cockpit_visualization")]
+    consumes = [ref.interface("renderer_main_rpc")]
+    uses = [
+        ael.Use(ref.component("orpc_bridge")) {
+            purpose = "Calls Main and UtilityProcess operations through the shared oRPC client."
+            via = [ref.interface("renderer_main_rpc")]
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("main_process")) { per = [ref.decision("layer_boundaries")] reason = "Renderer never imports Main modules directly." }
         ael.Forbid(ref.component("keychain_vault")) { per = [ref.decision("layer_boundaries")] reason = "Credentials stay inside the Main process." }
@@ -39,6 +46,21 @@ ael.Component("orpc_bridge") {
     statement = "Defines shared contracts and validates every cross-process oRPC procedure boundary."
     description = "Owns src/shared-contracts, src/preload, and src/main/rpc as one boundary component."
     satisfies = [ref.requirement("cockpit_visualization")]
+    implements = [ref.interface("renderer_main_rpc")]
+    uses = [
+        ael.Use(ref.component("main_process")) {
+            purpose = "Dispatches validated Main RPC procedures and reads Main service results."
+        }
+        ael.Use(ref.component("keychain_vault")) {
+            purpose = "Calls GitHub auth status and PAT operations from Main RPC handlers."
+        }
+        ael.Use(ref.component("sqlite_drizzle")) {
+            purpose = "Persists appearance settings through SQLite repositories."
+        }
+        ael.Use(ref.component("github_sync")) {
+            purpose = "Calls GitHub sync services from Main RPC handlers."
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("renderer_fsd")) { per = [ref.decision("layer_boundaries")] reason = "Bridge contracts never import Renderer code." }
         ael.Forbid(ref.component("utility_process")) { per = [ref.decision("layer_boundaries")] reason = "Main and preload never import Worker modules." }
@@ -61,6 +83,21 @@ ael.Component("main_process") {
     statement = "Owns Electron lifecycle, window security, and read-only workspace registration for the app."
     description = "Owns src/main/app and src/main/workspace."
     satisfies = [ref.requirement("cockpit_visualization")]
+    consumes = [ref.interface("worker_main_rpc")]
+    uses = [
+        ael.Use(ref.component("sqlite_drizzle")) {
+            purpose = "Persists workspaces and reads cached state through SQLite repositories."
+        }
+        ael.Use(ref.component("keychain_vault")) {
+            purpose = "Wires GitHub auth into Main RPC and the GitHub REST client."
+        }
+        ael.Use(ref.component("github_sync")) {
+            purpose = "Starts and wires the GitHub sync scheduler during app startup."
+        }
+        ael.Use(ref.component("orpc_bridge")) {
+            purpose = "Attaches validated oRPC handlers and contracts to the Main process."
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("renderer_fsd")) { per = [ref.decision("layer_boundaries")] reason = "Main never imports Renderer modules." }
         ael.Forbid(ref.component("utility_process")) { per = [ref.decision("layer_boundaries")] reason = "Main talks to UtilityProcess over MessagePort instead of imports." }
@@ -83,6 +120,11 @@ ael.Component("keychain_vault") {
     statement = "Resolves GitHub credentials and encrypts PATs without exposing raw tokens outside Main."
     description = "Owns src/main/security including auth, keychain, and gh-cli."
     satisfies = [ref.requirement("cockpit_visualization")]
+    uses = [
+        ael.Use(ref.component("sqlite_drizzle")) {
+            purpose = "Stores encrypted PAT ciphertext and reads it for decryption."
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("main_process")) { per = [ref.decision("layer_boundaries")] reason = "Security modules do not depend on lifecycle or RPC wiring." }
         ael.Forbid(ref.component("github_sync")) { per = [ref.decision("layer_boundaries")] reason = "Credential management stays independent of GitHub sync." }
@@ -130,6 +172,14 @@ ael.Component("github_sync") {
     statement = "Synchronizes GitHub issues and pull requests through cached read-only API clients."
     description = "Owns src/main/github including client and sync."
     satisfies = [ref.requirement("cockpit_visualization")]
+    uses = [
+        ael.Use(ref.component("keychain_vault")) {
+            purpose = "Resolves GitHub access tokens on demand through the auth service."
+        }
+        ael.Use(ref.component("sqlite_drizzle")) {
+            purpose = "Caches synced issues, pull requests, ETags, and sync status."
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("main_process")) { per = [ref.decision("layer_boundaries")] reason = "GitHub sync does not depend on lifecycle or RPC wiring." }
         ael.Forbid(ref.component("renderer_fsd")) { per = [ref.decision("layer_boundaries")] reason = "GitHub sync never imports Renderer modules." }
@@ -150,6 +200,12 @@ ael.Component("utility_process") {
     statement = "Runs file watching, impact matching, and layout computation outside the Main thread."
     description = "Owns src/worker/runtime, watcher, impact, and layout."
     satisfies = [ref.requirement("cockpit_visualization")]
+    implements = [ref.interface("worker_main_rpc")]
+    uses = [
+        ael.Use(ref.component("ael_runner")) {
+            purpose = "Runs bundled AEL commands through the AEL runner from worker RPC."
+        }
+    ]
     forbids = [
         ael.Forbid(ref.component("main_process")) { per = [ref.decision("layer_boundaries")] reason = "Worker never imports Main modules and returns results over MessagePort." }
         ael.Forbid(ref.component("keychain_vault")) { per = [ref.decision("layer_boundaries")] reason = "Worker never imports Main security modules." }
