@@ -33,7 +33,7 @@ export function HomePage({ onRegisterWorkspace }: HomePageProps = {}) {
         <FloatingHomeTopBar version={versionQuery.data} />
       </div>
 
-      <main className="relative z-10 flex-1 overflow-y-auto flex flex-col justify-between px-6 sm:px-10 pt-16 pb-6">
+      <div className="relative z-10 flex-1 overflow-y-auto flex flex-col justify-between px-6 sm:px-10 pt-16 pb-6">
         <div className="max-w-2xl w-full mx-auto my-auto space-y-6">
           <EmblemAsciiArt />
 
@@ -67,7 +67,7 @@ export function HomePage({ onRegisterWorkspace }: HomePageProps = {}) {
             Motion: {motionEnabled ? 'ON' : 'Static'}
           </button>
         </div>
-      </main>
+      </div>
     </div>
   )
 }
