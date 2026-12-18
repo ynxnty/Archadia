@@ -1,6 +1,7 @@
 export * from './appearance'
 export * from './auth'
 export * from './errors'
+export * from './github'
 export * from './update'
 export * from './watch'
 export * from './workspace'

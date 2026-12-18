@@ -1,6 +1,7 @@
 export * from './ael'
 export * from './appearance'
 export * from './auth'
+export * from './github'
 export * from './rpc'
 export * from './update'
 export * from './watcher'
