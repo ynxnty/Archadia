@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate --config src/main/db/drizzle.config.ts",
-    "check": "npm run lint && npm run typecheck && npm run steiger && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run steiger && npm run test",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@orpc/client": "^1.17.4",
@@ -33,6 +34,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@feature-sliced/steiger-plugin": "^0.8.2",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
