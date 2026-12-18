@@ -3,6 +3,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   type Theme,
 } from '@shared-contracts/domain'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import {
   createContext,
   type ReactNode,
@@ -22,6 +23,12 @@ export interface AppearanceStorage {
   save: (settings: AppearanceSettings) => Promise<unknown> | unknown
 }
 
+export type ToastTone = 'info' | 'error'
+
+export interface ToastOptions {
+  tone?: ToastTone
+}
+
 export interface UIEnv {
   theme: Theme
   isDark: boolean
@@ -31,6 +38,7 @@ export interface UIEnv {
   toggleMotion: () => void
   setMotionEnabled: (enabled: boolean) => void
   prefersReducedMotion: boolean
+  triggerToast: (message: string, options?: ToastOptions) => void
 }
 
 export const UIEnvContext = createContext<UIEnv | null>(null)
@@ -79,6 +87,8 @@ export function UIEnvProvider({
   const [hydrated, setHydrated] = useState(storage === undefined)
   const lastSavedRef = useRef<string | null>(null)
   const userChangedRef = useRef(false)
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -156,6 +166,26 @@ export function UIEnvProvider({
     setSettings((previous) => ({ ...previous, motionEnabled: !previous.motionEnabled }))
   }, [])
 
+  const triggerToast = useCallback((message: string, options?: ToastOptions) => {
+    setToast({ message, tone: options?.tone ?? 'info' })
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null)
+      toastTimerRef.current = null
+    }, 2800)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current)
+        toastTimerRef.current = null
+      }
+    }
+  }, [])
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
@@ -190,6 +220,7 @@ export function UIEnvProvider({
       toggleMotion,
       setMotionEnabled,
       prefersReducedMotion,
+      triggerToast,
     }),
     [
       isDark,
@@ -200,10 +231,39 @@ export function UIEnvProvider({
       settings.theme,
       toggleMotion,
       toggleTheme,
+      triggerToast,
     ],
   )
 
-  return <UIEnvContext.Provider value={value}>{children}</UIEnvContext.Provider>
+  return (
+    <UIEnvContext.Provider value={value}>
+      {children}
+      {toast && (
+        <div
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+          aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
+          className={`fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl border text-[11px] shadow-2xl flex items-center gap-2 ${
+            motionEnabled ? 'animate-pop-in' : ''
+          } ${
+            toast.tone === 'error'
+              ? isDark
+                ? 'bg-[#160B0B] border-rose-400/35 text-rose-100'
+                : 'bg-[#1A0B0B] border-rose-300/30 text-rose-50'
+              : isDark
+                ? 'bg-[#0A0F17] border-[#BBE9F4]/25 text-[#F0F9FC]'
+                : 'bg-[#080C12] border-[#BBE9F4]/20 text-[#F0F9FC]'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#BBE9F4] shrink-0" />
+          )}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </UIEnvContext.Provider>
+  )
 }
 
 export function useUIEnv(): UIEnv {

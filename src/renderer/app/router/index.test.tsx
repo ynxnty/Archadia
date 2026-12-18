@@ -16,6 +16,25 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    workspace: {
+      list: {
+        queryOptions: () => ({
+          queryKey: ['workspace', 'list'],
+          queryFn: async () => [],
+        }),
+      },
+    },
+  },
+  rpcClient: {
+    workspace: {
+      register: async () => {
+        throw new Error('not mocked')
+      },
+      remove: async () => ({ removed: true }),
+    },
+    dialog: {
+      pickFolder: async () => ({ path: null }),
+    },
   },
 }))
 

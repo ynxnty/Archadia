@@ -5,7 +5,9 @@ import {
   createRouter,
   Outlet,
   type RouterHistory,
+  useNavigate,
 } from '@tanstack/react-router'
+import { useCallback } from 'react'
 import { GitHubAuthPage } from '@/pages/github-auth'
 import { HomePage } from '@/pages/home'
 import { WorkspaceCockpitPage } from '@/pages/workspace-cockpit'
@@ -24,10 +26,25 @@ const rootRoute = createRootRoute({
   component: RootLayout,
 })
 
+function HomeRoute() {
+  const navigate = useNavigate()
+  const openWorkspace = useCallback(
+    (workspace: { id: string }) => {
+      void navigate({
+        to: routes.workspaceCockpit,
+        params: { workspaceId: workspace.id },
+      })
+    },
+    [navigate],
+  )
+
+  return <HomePage onOpenWorkspace={openWorkspace} />
+}
+
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: routes.home,
-  component: HomePage,
+  component: HomeRoute,
 })
 
 function WorkspaceRoute() {

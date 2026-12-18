@@ -1,14 +1,31 @@
 // @vitest-environment jsdom
+import type { Workspace } from '@shared-contracts/domain'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 
-const { versionQueryOptions } = vi.hoisted(() => ({
+const { versionQueryOptions, listQueryOptions, listWorkspaces, rpcClient } = vi.hoisted(() => ({
   versionQueryOptions: vi.fn(() => ({
     queryKey: ['app', 'version'],
     queryFn: async () => '1.2.3',
   })),
+  listQueryOptions: vi.fn(() => ({
+    queryKey: ['workspace', 'list'],
+    queryFn: () => listWorkspaces(),
+  })),
+  listWorkspaces: vi.fn(async (): Promise<Workspace[]> => []),
+  rpcClient: {
+    workspace: {
+      remove: vi.fn(async () => ({ removed: true })),
+      register: vi.fn(async () => {
+        throw new Error('not mocked')
+      }),
+    },
+    dialog: {
+      pickFolder: vi.fn(async (): Promise<{ path: string | null }> => ({ path: null })),
+    },
+  },
 }))
 
 vi.mock('@/shared/api', () => ({
@@ -18,13 +35,46 @@ vi.mock('@/shared/api', () => ({
         queryOptions: versionQueryOptions,
       },
     },
+    workspace: {
+      list: {
+        queryOptions: listQueryOptions,
+      },
+    },
   },
+  rpcClient,
 }))
 
 import { HomePage } from './HomePage'
 
-function renderHome(options: { motionEnabled?: boolean; onRegisterWorkspace?: () => void } = {}) {
-  const { motionEnabled = true, onRegisterWorkspace } = options
+const sampleWorkspaces: Workspace[] = [
+  {
+    id: 'ws-1',
+    localPath: '/Users/alice/dev/acme/archadia',
+    name: 'archadia',
+    owner: 'acme',
+    issueIntegrationEnabled: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    lastOpenedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'ws-2',
+    localPath: '/Users/alice/dev/local/payment-core',
+    name: 'payment-core',
+    owner: null,
+    issueIntegrationEnabled: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    lastOpenedAt: '2026-01-01T00:00:00.000Z',
+  },
+]
+
+function renderHome(
+  options: {
+    motionEnabled?: boolean
+    onRegisterWorkspace?: () => void
+    onOpenWorkspace?: (workspace: Workspace) => void
+  } = {},
+) {
+  const { motionEnabled = true, onRegisterWorkspace, onOpenWorkspace } = options
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -32,7 +82,7 @@ function renderHome(options: { motionEnabled?: boolean; onRegisterWorkspace?: ()
   return render(
     <QueryClientProvider client={queryClient}>
       <UIEnvProvider initialSettings={{ theme: 'light', motionEnabled }}>
-        <HomePage onRegisterWorkspace={onRegisterWorkspace} />
+        <HomePage onRegisterWorkspace={onRegisterWorkspace} onOpenWorkspace={onOpenWorkspace} />
       </UIEnvProvider>
     </QueryClientProvider>,
   )
@@ -41,6 +91,10 @@ function renderHome(options: { motionEnabled?: boolean; onRegisterWorkspace?: ()
 afterEach(() => {
   cleanup()
   versionQueryOptions.mockClear()
+  listWorkspaces.mockResolvedValue([])
+  rpcClient.workspace.remove.mockClear()
+  rpcClient.workspace.register.mockClear()
+  rpcClient.dialog.pickFolder.mockClear()
 })
 
 describe('HomePage', () => {
@@ -70,6 +124,23 @@ describe('HomePage', () => {
     expect(onRegisterWorkspace).toHaveBeenCalledTimes(1)
   })
 
+  it('opens the registration dialog and browses for a folder', async () => {
+    rpcClient.dialog.pickFolder.mockResolvedValue({ path: '/tmp/archadia-fixture' })
+    renderHome()
+
+    fireEvent.click(screen.getByRole('button', { name: /Register Local Clone/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Register Local Git Clone' })
+    expect(dialog).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse/ }))
+    await waitFor(() => {
+      expect((screen.getByLabelText('Repository path') as HTMLInputElement).value).toBe(
+        '/tmp/archadia-fixture',
+      )
+    })
+    expect(rpcClient.dialog.pickFolder).toHaveBeenCalledWith({})
+  })
+
   it('toggles motion from the footer control', () => {
     renderHome()
 
@@ -85,5 +156,50 @@ describe('HomePage', () => {
     expect(container.querySelectorAll('animate')).toHaveLength(0)
     expect(await screen.findByRole('button', { name: /Motion: Static/ })).toBeTruthy()
     await waitFor(() => expect(document.querySelector('.animate-pop-in')).toBeNull())
+  })
+
+  it('lists workspaces and filters them by name or local path', async () => {
+    listWorkspaces.mockResolvedValue(sampleWorkspaces)
+    const onOpenWorkspace = vi.fn()
+    renderHome({ onOpenWorkspace })
+
+    expect(await screen.findByText('acme/archadia')).toBeTruthy()
+    expect(screen.getByText('payment-core')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Filter workspaces'), {
+      target: { value: 'payment' },
+    })
+    expect(screen.queryByText('acme/archadia')).toBeNull()
+    expect(screen.getByText('payment-core')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Recent:.*payment-core/ }))
+    expect(onOpenWorkspace).toHaveBeenCalledWith(sampleWorkspaces[1])
+  })
+
+  it('opens the workspace picker from the open action', async () => {
+    listWorkspaces.mockResolvedValue(sampleWorkspaces)
+    renderHome()
+
+    await screen.findByText('acme/archadia')
+    fireEvent.click(screen.getByRole('button', { name: /Open Archadia Workspace/ }))
+
+    expect(screen.getByRole('dialog', { name: 'Select Workspace Folder' })).toBeTruthy()
+    expect(screen.getByText('Workspace Preview')).toBeTruthy()
+  })
+
+  it('unregisters a workspace and shows a toast', async () => {
+    listWorkspaces.mockResolvedValue(sampleWorkspaces)
+    renderHome()
+
+    await screen.findByText('acme/archadia')
+    fireEvent.click(screen.getByRole('button', { name: 'Unregister acme/archadia' }))
+
+    await waitFor(() => {
+      expect(rpcClient.workspace.remove).toHaveBeenCalledWith({ id: 'ws-1' })
+    })
+    expect(await screen.findByRole('status')).toHaveProperty(
+      'textContent',
+      'Unregistered acme/archadia',
+    )
   })
 })
