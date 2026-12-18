@@ -14,6 +14,7 @@ ignore = [
   "e2e/**",
   "scripts/**",
   "electron.vite.config.ts",
+  "playwright.config.ts",
   "vitest.config.mts",
   "steiger.config.mjs",
 ]
