@@ -15,6 +15,7 @@
     "steiger": "node scripts/run-steiger.mjs ./src/renderer",
     "test": "vitest run",
     "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate --config src/main/db/drizzle.config.ts",
     "check": "npm run lint && npm run typecheck && npm run steiger && npm run test"
   },
   "dependencies": {
@@ -23,6 +24,8 @@
     "@orpc/server": "^1.17.4",
     "@orpc/tanstack-query": "^1.17.4",
     "@tanstack/react-query": "^5.108.8",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -31,10 +34,12 @@
     "@biomejs/biome": "^2.6.11",
     "@feature-sliced/steiger-plugin": "^0.8.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "drizzle-kit": "^0.31.11",
     "electron": "^45.8.2",
     "electron-vite": "^6.0.0",
     "steiger": "^0.10.0",
@@ -42,5 +47,12 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
   }
 }

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, session, shell } from 'electron'
+import { type DatabaseConnection, openAppDatabase } from '../db'
 import { createMainRpcHandler } from '../rpc/handler'
 import { attachRendererRpc } from '../rpc/renderer-adapter'
 import { createMainRouter } from '../rpc/router'
@@ -38,9 +39,12 @@ function createMainWindow(rendererUrl: string | undefined): BrowserWindow {
   return mainWindow
 }
 
+let databaseConnection: DatabaseConnection | undefined
 let workerConnection: UtilityWorkerConnection | undefined
 
 app.whenReady().then(() => {
+  databaseConnection = openAppDatabase(app.getPath('userData'))
+
   const rendererUrl = resolveRendererUrl()
 
   applyContentSecurityPolicy(session.defaultSession, { devServerUrl: rendererUrl })
@@ -62,6 +66,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   workerConnection?.dispose()
   workerConnection = undefined
+  databaseConnection?.close()
+  databaseConnection = undefined
 })
 
 app.on('window-all-closed', () => {
