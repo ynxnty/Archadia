@@ -20,6 +20,7 @@ const EXCLUDED_TOP_LEVEL = new Set([
   'node_modules',
   'out',
   'dist',
+  'resources',
   'coverage',
   'test-results',
   'playwright-report',
