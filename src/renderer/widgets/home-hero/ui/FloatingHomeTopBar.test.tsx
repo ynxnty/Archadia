@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { GithubAuthStatus } from '@shared-contracts/domain'
+import type { GithubAuthStatus, UpdateCheckResult } from '@shared-contracts/domain'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Theme, UIEnvProvider } from '@/shared/config'
@@ -13,10 +13,20 @@ const unauthenticatedStatus: GithubAuthStatus = {
   ghCli: { available: true, authenticated: false },
 }
 
+const updateAvailable: UpdateCheckResult = {
+  status: 'update-available',
+  currentVersion: '1.2.3',
+  latestVersion: '1.4.0',
+  releaseUrl: 'https://github.com/ynxnty/Archadia/releases/tag/v1.4.0',
+  checkedAt: '2026-12-18T00:00:00.000Z',
+}
+
 function renderTopBar(options: {
   version?: string
   theme?: Theme
   motionEnabled?: boolean
+  updateResult?: UpdateCheckResult
+  checkingForUpdates?: boolean
   authStatus?: GithubAuthStatus
   onOpenAuth?: () => void
   onCheckForUpdates?: () => void
@@ -25,6 +35,8 @@ function renderTopBar(options: {
     version = '1.2.3',
     theme = 'light',
     motionEnabled = true,
+    updateResult,
+    checkingForUpdates,
     authStatus,
     onOpenAuth,
     onCheckForUpdates,
@@ -33,6 +45,8 @@ function renderTopBar(options: {
     <UIEnvProvider initialSettings={{ theme, motionEnabled }}>
       <FloatingHomeTopBar
         version={version}
+        updateResult={updateResult}
+        checkingForUpdates={checkingForUpdates}
         authStatus={authStatus}
         onOpenAuth={onOpenAuth}
         onCheckForUpdates={onCheckForUpdates}
@@ -58,7 +72,41 @@ describe('FloatingHomeTopBar', () => {
     expect(popover.textContent).toContain('Version: v1.2.3 (unsigned preview)')
     expect(popover.textContent).toContain('Up to date')
     expect(popover.textContent).toContain('Check for Updates')
+    expect(screen.queryByRole('link', { name: /View release/ })).toBeNull()
     expect(versionButton.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('shows the release page link in the version popover when an update is available', () => {
+    renderTopBar({ version: '1.2.3', updateResult: updateAvailable })
+
+    fireEvent.click(screen.getByRole('button', { name: /v1\.2\.3/ }))
+
+    const popover = screen.getByRole('dialog', { name: 'Archadia Desktop version' })
+    expect(popover.textContent).toContain('Update available')
+    expect(popover.textContent).toContain('Latest: v1.4.0')
+
+    const releaseLink = screen.getByRole('link', { name: 'View release v1.4.0 on GitHub' })
+    expect(releaseLink.getAttribute('href')).toBe(updateAvailable.releaseUrl)
+    expect(releaseLink.getAttribute('target')).toBe('_blank')
+    expect(releaseLink.getAttribute('rel')).toContain('noopener')
+  })
+
+  it('shows a failed check state without a release link', () => {
+    renderTopBar({
+      version: '1.2.3',
+      updateResult: {
+        status: 'check-failed',
+        currentVersion: '1.2.3',
+        latestVersion: null,
+        releaseUrl: null,
+        checkedAt: '2026-12-18T00:00:00.000Z',
+      },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /v1\.2\.3/ }))
+    const popover = screen.getByRole('dialog', { name: 'Archadia Desktop version' })
+    expect(popover.textContent).toContain('Check failed')
+    expect(screen.queryByRole('link', { name: /View release/ })).toBeNull()
   })
 
   it('closes the popover on Escape and invokes the update callback', () => {
