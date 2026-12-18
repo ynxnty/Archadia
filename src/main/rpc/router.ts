@@ -1,6 +1,7 @@
 import { implement } from '@orpc/server'
 import { appContract } from '@shared-contracts/rpc'
 import type { AppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import type { AuthService } from '../security/auth/service'
 import { NotAGitRepositoryError } from '../workspace/errors'
 import type { WorkspaceService } from '../workspace/service'
 
@@ -8,6 +9,7 @@ export interface MainRpcDependencies {
   getVersion: () => string
   appearanceSettings: AppearanceSettingsRepository
   workspaceService: WorkspaceService
+  authService: AuthService
   pickFolder: () => Promise<string | null>
 }
 
@@ -47,6 +49,11 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
       pickFolder: os.dialog.pickFolder.handler(async () => ({
         path: await dependencies.pickFolder(),
       })),
+    },
+    auth: {
+      status: os.auth.status.handler(() => dependencies.authService.getStatus()),
+      setPat: os.auth.setPat.handler(({ input }) => dependencies.authService.setPat(input.token)),
+      removePat: os.auth.removePat.handler(() => dependencies.authService.removePat()),
     },
   })
 }

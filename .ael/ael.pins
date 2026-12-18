@@ -1,9 +1,30 @@
 {
   "entities": {
+    "invariant.gh_cli_token_reuse": {
+      "verifier_files": {
+        "src/main/security/gh-cli/token.test.ts": {
+          "content_hash": "6c1328cfd63979fafceac00aee9c7696b618df7b292edfd8748c218c50da6638"
+        }
+      }
+    },
     "invariant.sandboxed_renderer_window": {
       "verifier_files": {
         "src/main/app/window-config.test.ts": {
           "content_hash": "29d1a9f6ea37bd654e2122b8a7f6f52f01efbd1b39221272888baa56b1941a20"
+        }
+      }
+    },
+    "invariant.tokens_never_plaintext": {
+      "verifier_files": {
+        "src/main/security/keychain/pat-store.test.ts": {
+          "content_hash": "df06613ab9582b8c129b024c606ed56ab5b5c2235a4df4e9a000194aa4b6f0d3"
+        }
+      }
+    },
+    "invariant.tokens_never_to_renderer": {
+      "verifier_files": {
+        "src/main/rpc/auth-rpc.test.ts": {
+          "content_hash": "2bf42db88c0e068ea9713286449352a8bdffae204995fadc936e69cccda440a0"
         }
       }
     }

@@ -44,12 +44,25 @@ function createTestRouter(
   const workspaceService = createWorkspaceService({
     repository: createWorkspaceRepository(database.db),
   })
+  const unauthenticatedStatus = {
+    authenticated: false,
+    method: 'unauthenticated' as const,
+    keyringAvailable: true,
+    pat: { configured: false, storage: null },
+    ghCli: { available: false, authenticated: false },
+  }
 
   return {
     router: createMainRouter({
       getVersion,
       appearanceSettings: createAppearanceSettingsRepository(database.db),
       workspaceService,
+      authService: {
+        getStatus: async () => unauthenticatedStatus,
+        setPat: async () => unauthenticatedStatus,
+        removePat: async () => unauthenticatedStatus,
+        getAccessToken: async () => null,
+      },
       pickFolder,
     }),
     close: () => database.close(),

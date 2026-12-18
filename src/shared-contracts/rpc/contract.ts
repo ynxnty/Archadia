@@ -1,6 +1,7 @@
 import { type ContractRouterClient, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
 import { appearanceSettingsSchema } from '../schemas/appearance'
+import { githubAuthStatusSchema, setGithubPatInputSchema } from '../schemas/auth'
 import {
   appVersionOutputSchema,
   emptyInputSchema,
@@ -43,6 +44,11 @@ export const appContract = {
   },
   dialog: {
     pickFolder: base.input(emptyInputSchema).output(pickFolderOutputSchema),
+  },
+  auth: {
+    status: base.input(emptyInputSchema).output(githubAuthStatusSchema),
+    setPat: base.input(setGithubPatInputSchema).output(githubAuthStatusSchema),
+    removePat: base.input(emptyInputSchema).output(githubAuthStatusSchema),
   },
 } as const
 

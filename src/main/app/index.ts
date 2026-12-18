@@ -3,10 +3,15 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createMainRpcHandler } from '../rpc/handler'
 import { attachRendererRpc } from '../rpc/renderer-adapter'
 import { createMainRouter } from '../rpc/router'
+import { createAuthService } from '../security/auth/service'
+import { probeGhCli } from '../security/gh-cli/token'
+import { createElectronSafeStorage } from '../security/keychain/electron-safe-storage'
+import { createPatStore } from '../security/keychain/pat-store'
 import { createWorkspaceService } from '../workspace/service'
 import { applyContentSecurityPolicy } from './csp'
 import { attachNavigationPolicy } from './navigation'
@@ -56,11 +61,20 @@ app.whenReady().then(() => {
   const workspaceService = createWorkspaceService({
     repository: createWorkspaceRepository(databaseConnection.db),
   })
+  const patStore = createPatStore({
+    repository: createGithubCredentialRepository(databaseConnection.db),
+    safeStorage: createElectronSafeStorage(),
+  })
+  const authService = createAuthService({
+    patStore,
+    probeGhCli: () => probeGhCli(),
+  })
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
       appearanceSettings,
       workspaceService,
+      authService,
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow

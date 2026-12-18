@@ -540,15 +540,15 @@ impl.Bind(ref.invariant("workspace_read_only")) {
 }
 
 impl.Bind(ref.invariant("tokens_never_plaintext")) {
-    unverified = [impl.Gap { reason = "Keychain storage is not implemented yet." }]
+    verified_by = [impl.file("src/main/security/keychain/pat-store.test.ts", purpose = "Asserts PAT ciphertext is stored and SQLite database files never contain plaintext tokens.")]
 }
 
 impl.Bind(ref.invariant("tokens_never_to_renderer")) {
-    unverified = [impl.Gap { reason = "MessagePort token isolation is not implemented yet." }]
+    verified_by = [impl.file("src/main/rpc/auth-rpc.test.ts", purpose = "Asserts auth RPC responses never include tokens and output validation rejects token fields.")]
 }
 
 impl.Bind(ref.invariant("gh_cli_token_reuse")) {
-    unverified = [impl.Gap { reason = "gh CLI token resolution is not implemented yet." }]
+    verified_by = [impl.file("src/main/security/gh-cli/token.test.ts", purpose = "Asserts gh CLI tokens are fetched on demand with the github.com hostname flag and never persisted.")]
 }
 
 impl.Bind(ref.invariant("read_only_github_scopes")) {
