@@ -1,4 +1,7 @@
-import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { UnauthenticatedIssuePrNotice } from '@/features/manage-github-auth'
+import { orpc } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 
 export interface WorkspaceCockpitPageProps {
@@ -7,6 +10,9 @@ export interface WorkspaceCockpitPageProps {
 
 export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps) {
   const { theme, toggleTheme } = useUIEnv()
+  const navigate = useNavigate()
+  const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
+  const authStatus = authStatusQuery.data
 
   return (
     <section className="min-h-full flex flex-col items-center justify-center gap-4 p-8">
@@ -23,6 +29,16 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
           Back to home
         </Link>
       </div>
+      {authStatus && !authStatus.authenticated && (
+        <div className="w-full max-w-md mt-4">
+          <UnauthenticatedIssuePrNotice
+            status={authStatus}
+            onOpenAuth={() => {
+              void navigate({ to: '/github-auth' })
+            }}
+          />
+        </div>
+      )}
     </section>
   )
 }

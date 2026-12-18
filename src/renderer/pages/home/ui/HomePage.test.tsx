@@ -5,34 +5,50 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 
-const { versionQueryOptions, listQueryOptions, listWorkspaces, rpcClient } = vi.hoisted(() => ({
-  versionQueryOptions: vi.fn(() => ({
-    queryKey: ['app', 'version'],
-    queryFn: async () => '1.2.3',
-  })),
-  listQueryOptions: vi.fn(() => ({
-    queryKey: ['workspace', 'list'],
-    queryFn: () => listWorkspaces(),
-  })),
-  listWorkspaces: vi.fn(async (): Promise<Workspace[]> => []),
-  rpcClient: {
-    workspace: {
-      remove: vi.fn(async () => ({ removed: true })),
-      register: vi.fn(async () => {
-        throw new Error('not mocked')
+const { versionQueryOptions, authStatusQueryOptions, listQueryOptions, listWorkspaces, rpcClient } =
+  vi.hoisted(() => ({
+    versionQueryOptions: vi.fn(() => ({
+      queryKey: ['app', 'version'],
+      queryFn: async () => '1.2.3',
+    })),
+    authStatusQueryOptions: vi.fn(() => ({
+      queryKey: ['auth', 'status'],
+      queryFn: async () => ({
+        authenticated: false,
+        method: 'unauthenticated' as const,
+        keyringAvailable: true,
+        pat: { configured: false, storage: null },
+        ghCli: { available: true, authenticated: false },
       }),
+    })),
+    listQueryOptions: vi.fn(() => ({
+      queryKey: ['workspace', 'list'],
+      queryFn: () => listWorkspaces(),
+    })),
+    listWorkspaces: vi.fn(async (): Promise<Workspace[]> => []),
+    rpcClient: {
+      workspace: {
+        remove: vi.fn(async () => ({ removed: true })),
+        register: vi.fn(async () => {
+          throw new Error('not mocked')
+        }),
+      },
+      dialog: {
+        pickFolder: vi.fn(async (): Promise<{ path: string | null }> => ({ path: null })),
+      },
     },
-    dialog: {
-      pickFolder: vi.fn(async (): Promise<{ path: string | null }> => ({ path: null })),
-    },
-  },
-}))
+  }))
 
 vi.mock('@/shared/api', () => ({
   orpc: {
     app: {
       version: {
         queryOptions: versionQueryOptions,
+      },
+    },
+    auth: {
+      status: {
+        queryOptions: authStatusQueryOptions,
       },
     },
     workspace: {
@@ -72,9 +88,10 @@ function renderHome(
     motionEnabled?: boolean
     onRegisterWorkspace?: () => void
     onOpenWorkspace?: (workspace: Workspace) => void
+    onOpenAuth?: () => void
   } = {},
 ) {
-  const { motionEnabled = true, onRegisterWorkspace, onOpenWorkspace } = options
+  const { motionEnabled = true, onRegisterWorkspace, onOpenWorkspace, onOpenAuth } = options
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -82,7 +99,11 @@ function renderHome(
   return render(
     <QueryClientProvider client={queryClient}>
       <UIEnvProvider initialSettings={{ theme: 'light', motionEnabled }}>
-        <HomePage onRegisterWorkspace={onRegisterWorkspace} onOpenWorkspace={onOpenWorkspace} />
+        <HomePage
+          onRegisterWorkspace={onRegisterWorkspace}
+          onOpenWorkspace={onOpenWorkspace}
+          onOpenAuth={onOpenAuth}
+        />
       </UIEnvProvider>
     </QueryClientProvider>,
   )
@@ -91,6 +112,7 @@ function renderHome(
 afterEach(() => {
   cleanup()
   versionQueryOptions.mockClear()
+  authStatusQueryOptions.mockClear()
   listWorkspaces.mockResolvedValue([])
   rpcClient.workspace.remove.mockClear()
   rpcClient.workspace.register.mockClear()
@@ -185,6 +207,18 @@ describe('HomePage', () => {
 
     expect(screen.getByRole('dialog', { name: 'Select Workspace Folder' })).toBeTruthy()
     expect(screen.getByText('Workspace Preview')).toBeTruthy()
+  })
+
+  it('shows the auth status chip and opens the auth settings callback', async () => {
+    const onOpenAuth = vi.fn()
+    renderHome({ onOpenAuth })
+
+    const authButton = await screen.findByRole('button', {
+      name: 'GitHub Authentication settings',
+    })
+    expect(authButton.textContent).toContain('Unauthenticated')
+    fireEvent.click(authButton)
+    expect(onOpenAuth).toHaveBeenCalledTimes(1)
   })
 
   it('unregisters a workspace and shows a toast', async () => {

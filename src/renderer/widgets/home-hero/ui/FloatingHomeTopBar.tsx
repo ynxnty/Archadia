@@ -1,4 +1,5 @@
-import { ArrowUpRight, Moon, RefreshCw, Sun, Tag } from 'lucide-react'
+import type { GithubAuthStatus } from '@shared-contracts/domain'
+import { AlertTriangle, ArrowUpRight, KeyRound, Moon, RefreshCw, Sun, Tag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
@@ -13,14 +14,35 @@ function GitHubMark({ className }: { className?: string }) {
 
 export interface FloatingHomeTopBarProps {
   version?: string | undefined
+  authStatus?: GithubAuthStatus | undefined
+  onOpenAuth?: (() => void) | undefined
   onCheckForUpdates?: (() => void) | undefined
 }
 
-export function FloatingHomeTopBar({ version, onCheckForUpdates }: FloatingHomeTopBarProps) {
+function getAuthChipMeta(authStatus: GithubAuthStatus) {
+  if (authStatus.method === 'pat') {
+    return {
+      label: authStatus.pat.storage === 'memory' ? 'PAT · session' : 'PAT',
+      tone: 'ok' as const,
+    }
+  }
+  if (authStatus.method === 'gh-cli') {
+    return { label: 'gh CLI', tone: 'ok' as const }
+  }
+  return { label: 'Unauthenticated', tone: 'warn' as const }
+}
+
+export function FloatingHomeTopBar({
+  version,
+  authStatus,
+  onOpenAuth,
+  onCheckForUpdates,
+}: FloatingHomeTopBarProps) {
   const { isDark, motionEnabled, toggleTheme } = useUIEnv()
   const [verOpen, setVerOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const versionLabel = version ? `v${version}` : 'v—'
+  const authChip = authStatus ? getAuthChipMeta(authStatus) : null
 
   useEffect(() => {
     if (!verOpen) {
@@ -140,6 +162,37 @@ export function FloatingHomeTopBar({ version, onCheckForUpdates }: FloatingHomeT
           </div>
         )}
       </div>
+
+      {authChip && (
+        <>
+          <span
+            className={`w-px h-4 mx-0.5 ${isDark ? 'bg-white/[0.08]' : 'bg-slate-900/[0.08]'}`}
+          />
+
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            title="GitHub Authentication settings"
+            aria-label="GitHub Authentication settings"
+            className={`h-8 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer ${
+              authChip.tone === 'warn'
+                ? isDark
+                  ? 'hover:bg-amber-500/15 text-amber-200'
+                  : 'hover:bg-amber-50 text-amber-800'
+                : isDark
+                  ? 'hover:bg-white/[0.07] text-emerald-300'
+                  : 'hover:bg-emerald-50 text-emerald-700'
+            }`}
+          >
+            {authChip.tone === 'warn' ? (
+              <AlertTriangle className="w-3.5 h-3.5" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5" />
+            )}
+            <span>{authChip.label}</span>
+          </button>
+        </>
+      )}
 
       <span className={`w-px h-4 mx-0.5 ${isDark ? 'bg-white/[0.08]' : 'bg-slate-900/[0.08]'}`} />
 
