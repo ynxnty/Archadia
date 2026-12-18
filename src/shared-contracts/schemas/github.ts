@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { GITHUB_ITEM_STATES, GITHUB_SYNC_STATUSES } from '../domain/github'
+import {
+  GITHUB_ITEM_STATES,
+  GITHUB_PULL_REQUEST_FILE_LIMIT,
+  GITHUB_SYNC_STATUSES,
+} from '../domain/github'
 
 export const githubIssueSchema = z.strictObject({
   number: z.number().int().positive(),
@@ -62,4 +66,43 @@ export const setActiveWorkspaceInputSchema = z.strictObject({
 
 export const setActiveWorkspaceOutputSchema = z.strictObject({
   id: z.string().min(1).nullable(),
+})
+
+export const githubPullRequestFilesInputSchema = z.strictObject({
+  id: z.string().min(1),
+  number: z.number().int().positive(),
+})
+
+export const githubPullFileSchema = z.strictObject({
+  filename: z.string().min(1),
+  previousFilename: z.string().min(1).nullable(),
+  status: z.string().min(1),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  changes: z.number().int().nonnegative(),
+})
+
+export const githubPullRequestFilesSchema = z.strictObject({
+  workspaceId: z.string().min(1),
+  pullNumber: z.number().int().positive(),
+  files: z.array(githubPullFileSchema).max(GITHUB_PULL_REQUEST_FILE_LIMIT),
+  exceedsFileLimit: z.boolean(),
+})
+
+export const githubIssueDetailInputSchema = z.strictObject({
+  id: z.string().min(1),
+  number: z.number().int().positive(),
+})
+
+export const githubIssueDetailSchema = z.strictObject({
+  number: z.number().int().positive(),
+  title: z.string(),
+  state: z.enum(GITHUB_ITEM_STATES),
+  body: z.string(),
+  labels: z.array(z.string()),
+  authorLogin: z.string(),
+  assignees: z.array(z.string()),
+  htmlUrl: z.string().min(1),
+  closedAt: z.string().min(1).nullable(),
+  updatedAt: z.string().min(1).nullable(),
 })

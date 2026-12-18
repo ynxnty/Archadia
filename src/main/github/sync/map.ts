@@ -1,4 +1,9 @@
-import type { GithubIssue, GithubItemState, GithubPullRequest } from '@shared-contracts/domain'
+import type {
+  GithubIssue,
+  GithubIssueDetail,
+  GithubItemState,
+  GithubPullRequest,
+} from '@shared-contracts/domain'
 import type { RawGithubIssue, RawGithubPullRequest } from '../client/rest-client'
 
 export const RECENT_CLOSED_WINDOW_DAYS = 30
@@ -81,4 +86,20 @@ export function mapRawPullRequests(
     })
   }
   return pullRequests
+}
+
+export function mapRawIssueDetail(raw: RawGithubIssue): GithubIssueDetail {
+  const state = toItemState(raw.state)
+  return {
+    number: raw.number,
+    title: raw.title,
+    state,
+    body: raw.body ?? '',
+    labels: raw.labels.map((label) => label.name),
+    authorLogin: raw.user?.login ?? 'unknown',
+    assignees: (raw.assignees ?? []).map((assignee) => assignee.login),
+    htmlUrl: raw.html_url,
+    closedAt: raw.closed_at ?? null,
+    updatedAt: raw.updated_at ?? null,
+  }
 }
