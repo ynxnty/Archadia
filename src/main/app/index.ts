@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
+import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createMainRpcHandler } from '../rpc/handler'
 import { attachRendererRpc } from '../rpc/renderer-adapter'
 import { createMainRouter } from '../rpc/router'
@@ -49,7 +50,13 @@ app.whenReady().then(() => {
 
   applyContentSecurityPolicy(session.defaultSession, { devServerUrl: rendererUrl })
 
-  const rpcHandler = createMainRpcHandler(createMainRouter({ getVersion: () => app.getVersion() }))
+  const appearanceSettings = createAppearanceSettingsRepository(databaseConnection.db)
+  const rpcHandler = createMainRpcHandler(
+    createMainRouter({
+      getVersion: () => app.getVersion(),
+      appearanceSettings,
+    }),
+  )
   attachRendererRpc(rpcHandler)
 
   workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))

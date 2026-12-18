@@ -1,5 +1,6 @@
 import { type ContractRouterClient, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
+import { appearanceSettingsSchema } from '../schemas/appearance'
 import {
   appVersionOutputSchema,
   emptyInputSchema,
@@ -17,6 +18,10 @@ const base = oc.errors({
 export const appContract = {
   app: {
     version: base.input(emptyInputSchema).output(appVersionOutputSchema),
+    appearance: {
+      get: base.input(emptyInputSchema).output(appearanceSettingsSchema),
+      set: base.input(appearanceSettingsSchema).output(appearanceSettingsSchema),
+    },
   },
 } as const
 
