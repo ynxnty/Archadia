@@ -49,6 +49,15 @@ import {
   FileSearch,
   AlertTriangle,
   Eye,
+  EyeOff,
+  KeyRound,
+  Trash2,
+  WifiOff,
+  Settings,
+  Lock,
+  Info,
+  Terminal,
+  Save,
 } from 'lucide-react';
 
 // ============================================================================
@@ -67,6 +76,9 @@ const INITIAL_WORKSPACES = [
     adrsCount: 7,
     aelStatus: 'valid',
     aelViolations: 0,
+    adrDir: 'docs/adr',
+    hasFlow: true,
+    originUrl: 'https://github.com/acme/archadia.git',
     tree: [
       {
         name: '.ael',
@@ -101,6 +113,9 @@ const INITIAL_WORKSPACES = [
     adrsCount: 24,
     aelStatus: 'valid',
     aelViolations: 0,
+    adrDir: 'docs/architecture/decisions',
+    hasFlow: true,
+    originUrl: 'https://github.com/acme-cloud-platform/enterprise-observability-monorepo.git',
     tree: [
       {
         name: '.ael',
@@ -133,6 +148,9 @@ const INITIAL_WORKSPACES = [
     adrsCount: 9,
     aelStatus: 'valid',
     aelViolations: 0,
+    adrDir: 'docs/adr',
+    hasFlow: false,
+    originUrl: 'https://github.com/acme/payment-core.git',
     tree: [
       {
         name: '.ael',
@@ -221,17 +239,18 @@ const INITIAL_COMPONENTS = [
     layer: 'Credential Store',
     icon: 'shield',
     iconGradient: 'from-[#243D78] via-[#2B8B84] to-[#1D6362]',
-    pathGlob: 'src/main/security/{keychain,oauth,gh-cli}/**',
-    tech: 'safeStorage · OAuth · gh CLI',
+    pathGlob: 'src/main/security/{keychain,pat,gh-cli}/**',
+    tech: 'safeStorage · gh CLI · PAT',
     x: 865,
     y: 270,
     description:
-      'Encrypts GitHub OAuth Device Flow tokens, fine-grained Personal Access Tokens, and auto-detected local gh CLI sessions inside the OS keychain (macOS Keychain, Linux Secret Service, Windows DPAPI).',
+      'Encrypts fine-grained Personal Access Tokens with Electron safeStorage (macOS Keychain, Linux Secret Service / KWallet, Windows DPAPI) and reuses local gh CLI credentials on demand without storing them.',
     aelInvariants: [
       'never persist plaintext tokens in SQLite or JSON config files',
-      'never expose raw OAuth/PAT strings across MessagePort to Renderer',
-      'enforce read-only GitHub scopes (repo:status, public_repo, read:org)',
-      'auto-fallback cleanly when OS keyring daemon is locked on headless Linux',
+      'never expose raw PAT strings across MessagePort to Renderer',
+      'reuse gh CLI tokens on demand via gh auth token; never copy or store them',
+      'enforce read-only GitHub scopes (Metadata, Contents, Issues, Pull requests: Read-only)',
+      'fall back to an in-memory PAT session when OS keyring is unavailable',
       'zero telemetry or external transmission of repository metadata',
     ],
     relatedAdrs: ['ADR-0014', 'ADR-0012'],
@@ -449,7 +468,37 @@ Key architectural changes introduced in this Pull Request:
       { path: 'src/renderer/features/pr-impact-overlay/ui/ImpactedEdgeParticles.tsx', componentId: 'renderer-fsd', adds: '+44', dels: '-15' },
       { path: 'src/renderer/entities/architecture-node/model/selector.ts', componentId: 'renderer-fsd', adds: '+32', dels: '-8' },
     ],
-    relatedAdrs: ['ADR-0015', 'ADR-0012', 'ADR-0009', 'ADR-0004'],
+    unmappedFiles: [
+      { path: 'docs/runbook/incremental-indexing-troubleshooting.md', adds: '+18', dels: '-2' },
+      { path: 'scripts/benchmarks/parse-ael-50k.sh', adds: '+42', dels: '-0' },
+    ],
+    relatedAdrs: ['ADR-0015', 'ADR-0012', 'ADR-0009', 'ADR-0008'],
+    relatedAdrLinks: [
+      {
+        adrId: 'ADR-0015',
+        routes: [
+          {
+            via: 'component',
+            components: ['renderer-fsd', 'orpc-bridge', 'utility-process', 'ael-adr-parser', 'sqlite-drizzle'],
+          },
+        ],
+      },
+      {
+        adrId: 'ADR-0012',
+        routes: [
+          { via: 'component', components: ['renderer-fsd', 'orpc-bridge', 'sqlite-drizzle'] },
+          { via: 'body', reference: 'ADR-0012' },
+        ],
+      },
+      {
+        adrId: 'ADR-0009',
+        routes: [{ via: 'component', components: ['renderer-fsd', 'utility-process', 'ael-adr-parser'] }],
+      },
+      {
+        adrId: 'ADR-0008',
+        routes: [{ via: 'body', reference: 'docs/adr/0008-read-only-github-api.md' }],
+      },
+    ],
     relatedIssues: ['ISS-219', 'ISS-198'],
     githubUrl: 'https://github.com/acme/archadia/pull/152',
   },
@@ -457,19 +506,19 @@ Key architectural changes introduced in this Pull Request:
     id: 'PR-149',
     number: 149,
     title:
-      'Multi-account GitHub OAuth Device Flow & OS Keychain safeStorage token rotation with gh CLI session fallback',
+      'GitHub Auth with Fine-Grained PAT and gh CLI Credential Reuse (safeStorage + Keyring Fallback)',
     status: 'Open',
     author: 'a.sato',
-    branch: 'feat/keychain-oauth-device-flow-rotation',
+    branch: 'feat/github-auth-pat-gh-cli',
     updatedAt: '27m ago',
     additions: 348,
     deletions: 64,
-    summary: `Implements the full 3-tier read-only GitHub authentication strategy specified in v1.0 requirements:
-- Standard OAuth Device Flow with one-click verification code copy.
-- Fine-grained Personal Access Token registration with scope inspection.
-- Automatic detection of existing local gh CLI credentials without duplicating secrets on disk.
+    summary: `Implements the v1 GitHub authentication strategy from ADR-0004:
+- Fine-grained Personal Access Token registration with read-only scope guidance (Metadata, Contents, Issues, Pull requests).
+- Automatic detection and on-demand reuse of local gh CLI credentials via \`gh auth token --hostname github.com\` without storing the token.
+- Non-blocking banner and in-memory PAT fallback when safeStorage / OS keyring is unavailable (Linux Secret Service / KWallet).
 
-All tokens are encrypted via Electron safeStorage before persistence and rotated in memory inside Keychain / Auth Vault.`,
+Priority is PAT -> gh CLI -> unauthenticated. OAuth Device Flow is intentionally out of scope for v1.`,
     impactedNodes: {
       'keychain-vault': { additions: 196, deletions: 28, filesCount: 4 },
       'github-sync': { additions: 94, deletions: 22, filesCount: 2 },
@@ -479,7 +528,7 @@ All tokens are encrypted via Electron safeStorage before persistence and rotated
     impactedEdges: ['e-rpc-vault', 'e-vault-gh', 'e-rpc-main'],
     changedFiles: [
       { path: 'src/main/security/keychain/safe-storage-encrypted-vault.ts', componentId: 'keychain-vault', adds: '+88', dels: '-12' },
-      { path: 'src/main/security/oauth/github-device-flow-poller.ts', componentId: 'keychain-vault', adds: '+62', dels: '-8' },
+      { path: 'src/main/security/pat/pat-input-validator.ts', componentId: 'keychain-vault', adds: '+62', dels: '-8' },
       { path: 'src/main/security/gh-cli/detect-local-hosts-yml.ts', componentId: 'keychain-vault', adds: '+32', dels: '-6' },
       { path: 'src/main/security/keychain/linux-kwallet-secret-service-guard.ts', componentId: 'keychain-vault', adds: '+14', dels: '-2' },
       { path: 'src/main/github/client/etag-conditional-rest-fetcher.ts', componentId: 'github-sync', adds: '+64', dels: '-15' },
@@ -658,32 +707,34 @@ Furthermore, frequent git rebase or branch-switching operations emitted hundreds
   {
     id: 'ADR-0014',
     title:
-      'OS Keychain Token Encryption via Electron safeStorage & 3-Tier Read-Only GitHub Auth',
+      'GitHub Auth via gh CLI Credential Reuse & Encrypted Fine-Grained PATs (No OAuth Device Flow)',
     status: 'Proposed',
     date: '2026-12-10',
-    filePath: 'docs/adr/0014-safe-storage-keychain-rotation.md',
+    filePath: 'docs/adr/0014-github-auth-gh-cli-and-pat.md',
     context:
-      'Developers switch between personal OSS repositories and SSO-protected organization repositories. Storing plaintext GitHub tokens in local SQLite or JSON config files creates unacceptable credential leakage risks, while forcing manual PAT creation adds onboarding friction for users who already authenticate via `gh auth login`.',
+      'Storing plaintext GitHub tokens in local SQLite or JSON config files creates unacceptable credential leakage risks, while forcing manual PAT creation adds onboarding friction for users who already authenticate via `gh auth login`. OAuth Device Flow would require an OAuth App registration, a coarse `repo` scope, and a large set of polling and expiry states.',
     decision:
-      'Centralize all credential handling inside Keychain / Auth Vault in the Main process using Electron safeStorage (macOS Keychain, Linux Secret Service / KWallet, Windows DPAPI). Support OAuth Device Flow first, local `gh` CLI token reuse second, and fine-grained read-only PATs third. Never transmit raw tokens across MessagePort to the sandboxed Renderer.',
+      'Use two read-only GitHub auth methods in v1: reuse local `gh` CLI credentials on demand via `gh auth token --hostname github.com` without storing them, and encrypt fine-grained PATs with Electron safeStorage (macOS Keychain, Linux Secret Service / KWallet, Windows DPAPI). Priority is PAT -> gh CLI -> unauthenticated. When the OS keyring is unavailable, keep the PAT in memory for the session only and show a non-blocking banner. OAuth Device Flow is out of scope.',
     consequences: {
       positive: [
         'Zero plaintext secrets ever touch SQLite tables, logs, or Renderer heap memory.',
         'Instant zero-config onboarding when a valid `gh` CLI session is detected on macOS or Arch Linux.',
-        'Read-only OAuth scope enforcement guarantees Archadia cannot accidentally mutate remote PRs or branches.',
+        'Fine-grained read-only PATs limit permissions to Metadata, Contents, Issues, and Pull requests reads.',
+        'Reusing gh CLI tokens means logout or rotation in gh is reflected immediately in Archadia.',
       ],
       tradeoffs: [
-        'Headless Linux environments without an unlocked keyring daemon require a clear in-app prompt to unlock Secret Service or use ephemeral session mode.',
-        'Multi-org SSO tokens require periodic background scope verification on HTTP 403 responses.',
+        'Headless Linux environments without an unlocked keyring daemon hold PATs in memory for the session only and show a non-blocking banner.',
+        'Users without gh CLI must create and paste a fine-grained PAT manually.',
+        'Only github.com and a single account are supported in v1.',
       ],
     },
     impactedComponents: ['keychain-vault', 'main-process', 'orpc-bridge', 'github-sync'],
     relatedPrs: ['PR-149'],
     sequenceActors: ['Renderer / FSD', 'Keychain / Auth Vault', 'GitHub Sync'],
     sequenceSteps: [
-      { from: 0, to: 1, label: '1. orpc.auth.startDeviceFlow()' },
-      { from: 1, to: 1, label: '2. safeStorage.encryptString(token)' },
-      { from: 1, to: 2, label: '3. Inject Authorization header' },
+      { from: 0, to: 1, label: '1. orpc.auth.status()' },
+      { from: 1, to: 1, label: '2. Decrypt PAT or run gh auth token' },
+      { from: 1, to: 2, label: '3. Inject Authorization header (read-only)' },
       { from: 2, to: 0, label: '4. Synced PRs (token never exposed)' },
     ],
   },
@@ -768,7 +819,7 @@ Furthermore, frequent git rebase or branch-switching operations emitted hundreds
         'Requires explicit MessagePort lifecycle cleanup on workspace switch.',
       ],
     },
-    impactedComponents: ['github-sync', 'utility-process', 'ael-adr-parser'],
+    impactedComponents: ['github-sync', 'utility-process', 'ael-adr-parser', 'event_bus'],
     relatedPrs: ['PR-145'],
     sequenceActors: ['GitHub Sync', 'UtilityProcess', 'AEL / ADR Parser'],
     sequenceSteps: [
@@ -803,6 +854,34 @@ Furthermore, frequent git rebase or branch-switching operations emitted hundreds
       { from: 0, to: 1, label: '1. PR #138 changedFiles[]' },
       { from: 1, to: 1, label: '2. matchGlobs(.ael/spec)' },
       { from: 1, to: 2, label: '3. Highlight impacted nodes' },
+    ],
+  },
+  {
+    id: 'ADR-0008',
+    title: 'Read-Only GitHub API Discipline for All Remote Fetches',
+    status: 'Accepted',
+    date: '2026-10-24',
+    filePath: 'docs/adr/0008-read-only-github-api.md',
+    context:
+      'Archadia authenticates with either fine-grained PATs or existing gh CLI tokens, and gh CLI tokens may carry write permissions. The viewer must never mutate remote PRs, issues, or branches.',
+    decision:
+      'Only call read-only GitHub REST and GraphQL queries across the app, fail closed on write endpoints, and delegate write actions such as commenting or merging to browser deep links.',
+    consequences: {
+      positive: [
+        'Archadia can safely reuse existing gh CLI sessions without narrowing their scopes.',
+        'No accidental comments, labels, or merges can originate from the desktop app.',
+      ],
+      tradeoffs: [
+        'Commenting, reviewing, and merging require switching to the browser via deep links.',
+      ],
+    },
+    impactedComponents: ['github-sync'],
+    relatedPrs: ['PR-152'],
+    sequenceActors: ['Renderer / FSD', 'GitHub Sync', 'GitHub API'],
+    sequenceSteps: [
+      { from: 0, to: 1, label: '1. orpc.pr.list({ ws })' },
+      { from: 1, to: 2, label: '2. GET /repos/.../pulls (read-only)' },
+      { from: 2, to: 0, label: '3. Cache + render (no writes)' },
     ],
   },
   {
@@ -870,13 +949,13 @@ Unchanged git subtrees should short-circuit via tree SHA digests in <30ms, strea
     title:
       'Gracefully handle locked Secret Service / KWallet keyring on headless Arch Linux when reading safeStorage tokens',
     status: 'Open',
-    labels: ['security', 'linux', 'arch-linux', 'keychain', 'oauth', 'ux'],
+    labels: ['security', 'linux', 'arch-linux', 'keychain', 'pat', 'ux'],
     assignee: 'a.sato',
     linkedAdr: 'ADR-0014',
     linkedPr: 'PR-149',
     impactedComponents: ['keychain-vault', 'main-process'],
     description:
-      'When launching Archadia under minimal tiling window managers (Hyprland / Sway) where gnome-keyring-daemon or KWallet is not yet unlocked, Electron safeStorage.isEncryptionAvailable() returns false. We should surface a non-blocking banner offering gh CLI session reuse or ephemeral in-memory token mode rather than throwing an unhandled RPC error.',
+      'When launching Archadia under minimal tiling window managers (Hyprland / Sway) where gnome-keyring-daemon or KWallet is not yet unlocked, Electron safeStorage.isEncryptionAvailable() returns false. Surface a non-blocking banner explaining that PATs are held in memory for this session only, while gh CLI credential reuse remains unaffected.',
     githubUrl: 'https://github.com/acme/archadia/issues/215',
   },
   {
@@ -2352,6 +2431,1374 @@ function InfiniteCanvas({
 }
 
 // ============================================================================
+// Design Mock Additions (Issue #8): Auth, ADR Directory, Empty/Error States,
+// Unmapped Files, PR -> ADR Link Routes & Unknown Component Warnings
+// ============================================================================
+
+const ADR_DIRECTORY_CANDIDATES = [
+  'docs/adr',
+  'docs/adrs',
+  'docs/decisions',
+  'docs/architecture/decisions',
+  'adr',
+];
+
+const AUTH_SCENARIOS = {
+  pat: {
+    label: 'PAT active',
+    activeMethod: 'pat',
+    pat: {
+      registered: true,
+      masked: 'github_pat_11A••••••••••••4f2a',
+      addedAt: '2026-12-17',
+      sessionOnly: false,
+    },
+    gh: {
+      installed: true,
+      loggedIn: true,
+      path: '/opt/homebrew/bin/gh',
+      account: 'k.tanaka',
+      hostname: 'github.com',
+    },
+    keyringAvailable: true,
+  },
+  gh: {
+    label: 'gh CLI active',
+    activeMethod: 'gh-cli',
+    pat: { registered: false },
+    gh: {
+      installed: true,
+      loggedIn: true,
+      path: '/opt/homebrew/bin/gh',
+      account: 'k.tanaka',
+      hostname: 'github.com',
+    },
+    keyringAvailable: true,
+  },
+  keyring: {
+    label: 'Keyring unavailable',
+    activeMethod: 'pat',
+    pat: {
+      registered: true,
+      masked: 'github_pat_11A••••••••••••sess',
+      addedAt: 'this session',
+      sessionOnly: true,
+    },
+    gh: {
+      installed: true,
+      loggedIn: true,
+      path: '/usr/bin/gh',
+      account: 'k.tanaka',
+      hostname: 'github.com',
+    },
+    keyringAvailable: false,
+  },
+  unauth: {
+    label: 'Unauthenticated',
+    activeMethod: 'none',
+    pat: { registered: false },
+    gh: {
+      installed: true,
+      loggedIn: false,
+      path: '/usr/bin/gh',
+      account: null,
+      hostname: 'github.com',
+    },
+    keyringAvailable: true,
+  },
+  missing: {
+    label: 'gh not found',
+    activeMethod: 'none',
+    pat: { registered: false },
+    gh: {
+      installed: false,
+      loggedIn: false,
+      path: null,
+      account: null,
+      hostname: 'github.com',
+    },
+    keyringAvailable: true,
+  },
+};
+
+function getAuthChipMeta(scenario) {
+  const preset = AUTH_SCENARIOS[scenario] || AUTH_SCENARIOS.gh;
+  if (preset.activeMethod === 'pat') {
+    return {
+      label: preset.pat.sessionOnly ? 'PAT · session' : 'PAT',
+      tone: 'ok',
+      preset,
+    };
+  }
+  if (preset.activeMethod === 'gh-cli') {
+    return { label: 'gh CLI', tone: 'ok', preset };
+  }
+  return { label: 'Unauthenticated', tone: 'warn', preset };
+}
+
+function splitAdrComponents(adr, components) {
+  const ids = adr?.impactedComponents || [];
+  const valid = ids.filter((id) => components.some((c) => c.id === id));
+  const unknown = ids.filter((id) => !components.some((c) => c.id === id));
+  return { valid, unknown };
+}
+
+function resolvePrAdrLinks(pr, adrs, components) {
+  const isValidComponent = (id) => components.some((c) => c.id === id);
+  if (pr.relatedAdrLinks) {
+    return pr.relatedAdrLinks.map((entry) => {
+      const adr = adrs.find((a) => a.id === entry.adrId);
+      return {
+        ...entry,
+        title: adr?.title || entry.title || '',
+        routes: entry.routes.map((route) => ({
+          ...route,
+          components: (route.components || []).filter(isValidComponent),
+        })),
+      };
+    });
+  }
+  return (pr.relatedAdrs || []).map((adrId) => {
+    const adr = adrs.find((a) => a.id === adrId);
+    const overlap = (adr?.impactedComponents || []).filter(
+      (id) => isValidComponent(id) && Boolean(pr.impactedNodes?.[id])
+    );
+    return {
+      adrId,
+      title: adr?.title || '',
+      routes: overlap.length
+        ? [{ via: 'component', components: overlap }]
+        : [{ via: 'body', reference: adrId }],
+    };
+  });
+}
+
+function NoticeBanner({ tone = 'info', icon: Icon = Info, title, children, action, isDark }) {
+  const palette = {
+    info: isDark
+      ? 'bg-sky-500/10 border-sky-400/30 text-sky-200'
+      : 'bg-sky-50 border-sky-200 text-sky-900',
+    warning: isDark
+      ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+      : 'bg-amber-50 border-amber-200 text-amber-900',
+    error: isDark
+      ? 'bg-rose-500/10 border-rose-400/30 text-rose-200'
+      : 'bg-rose-50 border-rose-200 text-rose-900',
+    neutral: isDark
+      ? 'bg-white/[0.04] border-white/[0.08] text-slate-200'
+      : 'bg-slate-50 border-slate-200 text-slate-700',
+  };
+  const sub = isDark ? 'text-[#A9C1CC]' : 'opacity-80';
+  return (
+    <div
+      role="status"
+      className={`rounded-xl border px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] leading-relaxed ${palette[tone] || palette.info}`}
+    >
+      <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+      <div className="min-w-0 flex-1">
+        {title && <div className="font-bold">{title}</div>}
+        <div className={title ? `mt-0.5 ${sub}` : sub}>{children}</div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+function StatePanel({
+  tone = 'neutral',
+  icon: Icon = Info,
+  eyebrow,
+  title,
+  description,
+  details,
+  actions,
+  isDark,
+  compact = false,
+}) {
+  const toneMap = {
+    info: {
+      wrap: isDark
+        ? 'border-sky-400/25 bg-sky-500/[0.06]'
+        : 'border-sky-200/90 bg-sky-50/50',
+      icon: isDark
+        ? 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+        : 'bg-sky-50 text-sky-700 border-sky-200',
+    },
+    warning: {
+      wrap: isDark
+        ? 'border-amber-400/25 bg-amber-500/[0.06]'
+        : 'border-amber-200/90 bg-amber-50/50',
+      icon: isDark
+        ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+        : 'bg-amber-50 text-amber-800 border-amber-200',
+    },
+    error: {
+      wrap: isDark
+        ? 'border-rose-400/25 bg-rose-500/[0.06]'
+        : 'border-rose-200/90 bg-rose-50/50',
+      icon: isDark
+        ? 'bg-rose-500/15 text-rose-300 border-rose-400/30'
+        : 'bg-rose-50 text-rose-700 border-rose-200',
+    },
+    neutral: {
+      wrap: isDark
+        ? 'border-white/[0.08] bg-white/[0.025]'
+        : 'border-slate-200/90 bg-white/90',
+      icon: isDark
+        ? 'bg-white/[0.05] text-[#BBE9F4] border-white/[0.08]'
+        : 'bg-slate-100 text-[#243D78] border-slate-200',
+    },
+  };
+  const t = toneMap[tone] || toneMap.neutral;
+  const detailLines = details ? (Array.isArray(details) ? details : [details]) : null;
+
+  return (
+    <div
+      className={`rounded-2xl border flex flex-col items-center text-center ${
+        compact ? 'p-4' : 'p-6 sm:p-7'
+      } ${t.wrap}`}
+    >
+      <span
+        className={`rounded-2xl border flex items-center justify-center mb-3 ${
+          compact ? 'p-2.5' : 'p-3'
+        } ${t.icon}`}
+      >
+        <Icon className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+      </span>
+      {eyebrow && (
+        <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-1">
+          {eyebrow}
+        </div>
+      )}
+      <h4
+        className={`font-bold tracking-[-0.02em] ${
+          compact ? 'text-[12px]' : 'text-[13.5px]'
+        } ${isDark ? 'text-[#F0F9FC]' : 'text-slate-900'}`}
+      >
+        {title}
+      </h4>
+      <p
+        className={`text-[11px] leading-relaxed mt-1.5 max-w-md ${
+          isDark ? 'text-[#9AB6C4]' : 'text-slate-600'
+        }`}
+      >
+        {description}
+      </p>
+      {detailLines && (
+        <div
+          className={`mt-3 w-full max-w-md rounded-xl border px-3 py-2 text-left font-mono text-[10px] leading-relaxed tabular-nums-strict break-words ${
+            isDark
+              ? 'bg-[#04070B] border-white/[0.07] text-[#C8E4EE]'
+              : 'bg-white/90 border-slate-200/90 text-slate-700'
+          }`}
+        >
+          {detailLines.map((line, idx) => (
+            <div key={idx} className="break-words">
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+      {actions && <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+function PrAdrLinkRoutes({ links, onOpen, isDark }) {
+  if (!links || links.length === 0) {
+    return (
+      <span className={`text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+        No linked ADRs
+      </span>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {links.map((link) => (
+        <div
+          key={link.adrId}
+          className={`p-2.5 rounded-xl border space-y-2 ${
+            isDark
+              ? 'bg-[#0A0F17]/80 border-white/[0.06]'
+              : 'bg-slate-50/80 border-slate-200/80'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => onOpen && onOpen(link.adrId)}
+              className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold shrink-0 cursor-pointer ${
+                isDark
+                  ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/30 text-indigo-300'
+                  : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+              }`}
+            >
+              {link.adrId}
+            </button>
+            <span
+              className={`text-[11px] truncate ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}
+              title={link.title}
+            >
+              {link.title}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {link.routes.map((route, idx) =>
+              route.via === 'component' ? (
+                <span
+                  key={`${route.via}-${idx}`}
+                  title={`Linked via impacted Component: ${(route.components || []).join(', ')}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-semibold max-w-full ${
+                    isDark
+                      ? 'bg-indigo-500/10 border-indigo-400/25 text-indigo-200'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                  }`}
+                >
+                  <Network className="w-3 h-3 shrink-0" />
+                  <span className="shrink-0">Via Component</span>
+                  <span className="truncate opacity-80">
+                    {route.components && route.components.length > 0
+                      ? route.components.slice(0, 3).join(', ') +
+                        (route.components.length > 3
+                          ? ` +${route.components.length - 3}`
+                          : '')
+                      : 'none'}
+                  </span>
+                </span>
+              ) : (
+                <span
+                  key={`${route.via}-${idx}`}
+                  title={`Referenced in PR body: ${route.reference || link.adrId}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-semibold max-w-full ${
+                    isDark
+                      ? 'bg-sky-500/10 border-sky-400/25 text-sky-200'
+                      : 'bg-sky-50 border-sky-200 text-sky-800'
+                  }`}
+                >
+                  <FileText className="w-3 h-3 shrink-0" />
+                  <span className="shrink-0">Referenced in body</span>
+                  {route.reference && route.reference !== link.adrId && (
+                    <span className="truncate opacity-80">{route.reference}</span>
+                  )}
+                </span>
+              )
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GitHubAuthScreen({
+  isDark,
+  scenario = 'gh',
+  onScenarioChange,
+  onClose,
+  showToast,
+}) {
+  const [patInput, setPatInput] = useState('');
+  const [showPat, setShowPat] = useState(false);
+  const preset = AUTH_SCENARIOS[scenario] || AUTH_SCENARIOS.gh;
+
+  useEffect(() => {
+    setPatInput('');
+    setShowPat(false);
+  }, [scenario]);
+
+  const textMain = isDark ? 'text-[#F0F9FC]' : 'text-slate-900';
+  const textSub = isDark ? 'text-[#8FAAB8]' : 'text-slate-500';
+  const cardCls = isDark
+    ? 'bg-[#090D14] border-white/[0.07]'
+    : 'bg-white border-slate-200/90';
+  const subCard = isDark
+    ? 'bg-[#0B1018] border-white/[0.06]'
+    : 'bg-slate-50/80 border-slate-200/80';
+
+  const methodMeta =
+    preset.activeMethod === 'pat'
+      ? {
+          label: 'Authenticated via PAT',
+          sub: preset.pat.sessionOnly
+            ? 'PAT is active for this session only (memory, not persisted).'
+            : 'PAT is active and takes precedence over gh CLI.',
+          icon: KeyRound,
+          tone: isDark
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        }
+      : preset.activeMethod === 'gh-cli'
+      ? {
+          label: 'Authenticated via gh CLI',
+          sub: 'gh CLI credentials are reused on demand and never copied or stored by Archadia.',
+          icon: Terminal,
+          tone: isDark
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        }
+      : {
+          label: 'Unauthenticated',
+          sub: 'No PAT registered and no usable gh CLI session. Issue / PR areas show auth guidance.',
+          icon: AlertTriangle,
+          tone: isDark
+            ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            : 'bg-amber-50 border-amber-200 text-amber-900',
+        };
+  const MethodIcon = methodMeta.icon;
+
+  const ghState = !preset.gh.installed
+    ? {
+        pill: 'Not found',
+        pillCls: isDark
+          ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+          : 'bg-rose-50 border-rose-200 text-rose-700',
+      }
+    : !preset.gh.loggedIn
+    ? {
+        pill: 'Not logged in',
+        pillCls: isDark
+          ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+          : 'bg-amber-50 border-amber-200 text-amber-800',
+      }
+    : {
+        pill: 'Detected & logged in',
+        pillCls: isDark
+          ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+          : 'bg-emerald-50 border-emerald-200 text-emerald-700',
+      };
+
+  const savePat = () => {
+    if (!patInput.trim()) return;
+    if (onScenarioChange) onScenarioChange(scenario === 'keyring' ? 'keyring' : 'pat');
+    setPatInput('');
+    setShowPat(false);
+    if (showToast) {
+      showToast(
+        scenario === 'keyring'
+          ? 'PAT saved to memory for this session only'
+          : 'PAT encrypted and saved via safeStorage'
+      );
+    }
+  };
+
+  const deletePat = () => {
+    const next = preset.gh.installed && preset.gh.loggedIn ? 'gh' : 'unauth';
+    if (onScenarioChange) onScenarioChange(next);
+    if (showToast) {
+      showToast(
+        next === 'gh'
+          ? 'PAT deleted · falling back to gh CLI'
+          : 'PAT deleted · now unauthenticated'
+      );
+    }
+  };
+
+  return (
+    <div
+      className={`fixed inset-0 z-[60] backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 ${
+        isDark ? 'bg-black/75' : 'bg-slate-900/45'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-4xl max-h-[90vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden transition-colors duration-300 ${
+          isDark ? 'bg-[#080C12] border-white/[0.10]' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div
+          className={`px-5 sm:px-6 py-4 border-b flex items-start justify-between gap-4 shrink-0 ${
+            isDark ? 'bg-[#0B1018] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap mb-1">
+              <span
+                className={`text-[9.5px] font-bold uppercase tracking-[0.1em] ${
+                  isDark ? 'text-[#BBE9F4]' : 'text-[#2B8B84]'
+                }`}
+              >
+                GitHub Authentication
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold ${
+                  isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                    : 'bg-white border-slate-200 text-slate-600'
+                }`}
+              >
+                github.com · 1 account
+              </span>
+            </div>
+            <h2 className={`text-[16px] font-bold tracking-[-0.02em] ${textMain}`}>
+              認証状態と資格情報の管理
+            </h2>
+            <p className={`text-[11px] mt-1 ${textSub}`}>
+              v1 は gh CLI の認証情報の流用と Fine-grained PAT の 2 方式です（OAuth Device Flow はなし）。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close"
+            className={`p-1.5 rounded-lg border cursor-pointer shrink-0 ${
+              isDark
+                ? 'bg-[#1E293B] hover:bg-[#334155] border-white/10 text-slate-300'
+                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className={`flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4 ${isDark ? 'bg-[#030508]' : 'bg-slate-50/70'}`}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-slate-400 mr-1">
+              Preview state
+            </span>
+            {Object.entries(AUTH_SCENARIOS).map(([key, value]) => {
+              const active = key === scenario;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onScenarioChange && onScenarioChange(key)}
+                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] border-white/[0.12]'
+                      : isDark
+                      ? 'bg-[#0A0F17] border-white/[0.08] text-slate-300 hover:bg-white/[0.05]'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {value.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {!preset.keyringAvailable && (
+            <NoticeBanner
+              tone="warning"
+              icon={AlertTriangle}
+              title="OS キーリングが利用できません（safeStorage.isEncryptionAvailable() === false）"
+              isDark={isDark}
+            >
+              Linux で Secret Service / KWallet がロックまたは不在のため、PAT はこのセッションの間だけメモリに保持されます。
+              終了時に消去され、次回起動時は再登録が必要です。gh CLI の認証情報の流用はこの影響を受けません。
+            </NoticeBanner>
+          )}
+
+          <div className={`rounded-2xl border p-4 ${cardCls}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className={`p-2.5 rounded-xl border shrink-0 ${methodMeta.tone}`}>
+                  <MethodIcon className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className={`text-[13px] font-bold ${textMain}`}>{methodMeta.label}</h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold ${
+                        preset.activeMethod === 'none'
+                          ? isDark
+                            ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                            : 'bg-amber-50 border-amber-200 text-amber-800'
+                          : isDark
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}
+                    >
+                      Priority: PAT -&gt; gh CLI -&gt; unauthenticated
+                    </span>
+                  </div>
+                  <p className={`text-[11px] mt-1 leading-relaxed ${textSub}`}>{methodMeta.sub}</p>
+                  {preset.activeMethod === 'pat' && (
+                    <div
+                      className={`mt-2 inline-flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[10.5px] font-mono ${
+                        subCard
+                      } ${isDark ? 'text-slate-200' : 'text-slate-700'}`}
+                    >
+                      <Lock className="w-3 h-3 text-[#2B8B84]" />
+                      <span>{preset.pat.masked}</span>
+                      <span className={`font-sans text-[9.5px] ${textSub}`}>
+                        {preset.pat.sessionOnly
+                          ? 'session memory only · not persisted'
+                          : `encrypted via safeStorage · added ${preset.pat.addedAt}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`p-2 rounded-xl border ${
+                      isDark
+                        ? 'bg-white/[0.04] border-white/[0.08] text-[#BBE9F4]'
+                        : 'bg-slate-100 border-slate-200 text-[#243D78]'
+                    }`}
+                  >
+                    <Terminal className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className={`text-[12px] font-bold ${textMain}`}>gh CLI detection</h3>
+                    <p className={`text-[10px] ${textSub}`}>gh auth token --hostname github.com</p>
+                  </div>
+                </div>
+                <span className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0 ${ghState.pillCls}`}>
+                  {ghState.pill}
+                </span>
+              </div>
+
+              {preset.gh.installed ? (
+                <div className={`rounded-xl border p-3 space-y-1.5 text-[10.5px] ${subCard}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Executable</span>
+                    <span className={`font-mono truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      {preset.gh.path}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Hostname</span>
+                    <span className={`font-mono ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      {preset.gh.hostname}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Account</span>
+                    <span className={`font-mono ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      {preset.gh.loggedIn ? `@${preset.gh.account}` : '— not logged in'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={`rounded-xl border p-3 text-[10.5px] leading-relaxed ${
+                    isDark
+                      ? 'bg-rose-500/[0.06] border-rose-400/20 text-rose-200'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  `gh` が見つかりませんでした。PATH と代表的なインストール先（例: /opt/homebrew/bin、/usr/bin）を検索しました。
+                  gh をインストールするか、PAT を登録してください。
+                </div>
+              )}
+
+              {preset.gh.installed && !preset.gh.loggedIn && (
+                <div
+                  className={`rounded-xl border p-3 text-[10.5px] leading-relaxed ${
+                    isDark
+                      ? 'bg-amber-500/[0.06] border-amber-400/20 text-amber-200'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  `gh` は検出されましたが github.com にログインしていません。ターミナルで <code>gh auth login</code> を実行するか、PAT を登録してください。
+                </div>
+              )}
+
+              <p className={`text-[10px] leading-relaxed ${textSub}`}>
+                {preset.activeMethod === 'gh-cli'
+                  ? '現在 gh CLI のトークンを使用中です。トークンは保存せず、必要なときだけ取得します。'
+                  : preset.gh.loggedIn
+                  ? 'PAT が優先されるため、gh CLI は待機状態です。トークンは保存されません。'
+                  : 'gh CLI が使えない場合は PAT を登録できます。'}{' '}
+                gh 側でログアウトやトークン更新をすれば、そのまま Archadia に反映されます。
+              </p>
+            </div>
+
+            <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`p-2 rounded-xl border ${
+                      isDark
+                        ? 'bg-white/[0.04] border-white/[0.08] text-[#BBE9F4]'
+                        : 'bg-slate-100 border-slate-200 text-[#243D78]'
+                    }`}
+                  >
+                    <KeyRound className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className={`text-[12px] font-bold ${textMain}`}>Personal Access Token</h3>
+                    <p className={`text-[10px] ${textSub}`}>Fine-grained PAT recommended</p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0 ${
+                    preset.pat.registered
+                      ? preset.pat.sessionOnly
+                        ? isDark
+                          ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                        : isDark
+                        ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : isDark
+                      ? 'bg-white/[0.04] border-white/[0.08] text-slate-400'
+                      : 'bg-slate-100 border-slate-200 text-slate-500'
+                  }`}
+                >
+                  {preset.pat.registered
+                    ? preset.pat.sessionOnly
+                      ? 'Registered · session only'
+                      : 'Registered · encrypted'
+                    : 'Not registered'}
+                </span>
+              </div>
+
+              <div className={`rounded-xl border p-3 ${subCard}`}>
+                <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5">
+                  Required fine-grained permissions
+                </div>
+                <ul className={`grid grid-cols-1 sm:grid-cols-2 gap-1 text-[10px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  {['Metadata: Read-only', 'Contents: Read-only', 'Issues: Read-only', 'Pull requests: Read-only'].map((scope) => (
+                    <li key={scope} className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                      <span>{scope}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {preset.pat.registered ? (
+                <div className="space-y-2">
+                  <div
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[10.5px] ${subCard}`}
+                  >
+                    <span className={`font-mono truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      {preset.pat.masked}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 text-[9.5px] shrink-0 ${textSub}`}>
+                      {preset.pat.sessionOnly ? (
+                        <>
+                          <AlertTriangle className="w-3 h-3 text-amber-500" />
+                          Memory only
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                          safeStorage
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <p className={`text-[10px] leading-relaxed ${textSub}`}>
+                    {preset.pat.sessionOnly
+                      ? 'キーリングが使えないため、平文トークンはセッションの間だけメモリに保持されます（SQLite・ログには保存しません）。'
+                      : '暗号文だけをローカルに保存し、平文トークンは SQLite・ログ・Renderer に渡しません。'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={deletePat}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
+                      isDark
+                        ? 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-400/30 text-rose-300'
+                        : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete PAT
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    savePat();
+                  }}
+                  className="space-y-2"
+                >
+                  <label className={`block text-[10px] font-semibold ${textSub}`}>
+                    Register PAT
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <input
+                        type={showPat ? 'text' : 'password'}
+                        value={patInput}
+                        onChange={(e) => setPatInput(e.target.value)}
+                        placeholder="github_pat_..."
+                        autoComplete="off"
+                        spellCheck="false"
+                        className={`w-full h-9 pl-3 pr-9 rounded-xl border font-mono text-[11px] focus:outline-none ${
+                          isDark
+                            ? 'bg-[#030508] border-white/[0.08] text-[#F0F9FC] placeholder:text-[#5B7785] focus:border-[#2B8B84]'
+                            : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-[#2B8B84]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPat((v) => !v)}
+                        title={showPat ? 'Hide input' : 'Show input'}
+                        className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded cursor-pointer ${
+                          isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-400 hover:text-slate-600'
+                        }`}
+                      >
+                        {showPat ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!patInput.trim()}
+                      className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    >
+                      Save PAT
+                    </button>
+                  </div>
+                  <p className={`text-[10px] leading-relaxed ${textSub}`}>
+                    推奨は fine-grained PAT です。登録時に一度だけ Main プロセスへ送信し、保存後は平文をアプリ内に保持しません。
+                  </p>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => showToast && showToast('Opening GitHub fine-grained PAT settings in browser...')}
+                className={`inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer ${
+                  isDark ? 'text-[#BBE9F4] hover:text-white' : 'text-[#243D78] hover:text-[#2B8B84]'
+                }`}
+              >
+                Create fine-grained PAT on GitHub
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`rounded-2xl border px-4 py-3 text-[10px] leading-relaxed ${
+              isDark
+                ? 'bg-white/[0.02] border-white/[0.06] text-[#8FAAB8]'
+                : 'bg-white border-slate-200 text-slate-500'
+            }`}
+          >
+            <div className="font-semibold mb-1">Notes</div>
+            <div>・ Archadia は読み取り専用の API しか呼びません（ADR-0002）。PAT は fine-grained の Read-only 権限を推奨します。</div>
+            <div>・ v1 は github.com の 1 アカウントのみ対応します。GitHub Enterprise Server と複数アカウントの切り替えは範囲外です。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdrDirectorySettingsModal({
+  isDark,
+  workspace,
+  override,
+  onSave,
+  onClear,
+  onClose,
+}) {
+  const detectedDir =
+    ADR_DIRECTORY_CANDIDATES.find((dir) =>
+      (workspace.tree || []).some((entry) => entry.name === dir)
+    ) ||
+    workspace.adrDir ||
+    'docs/adr';
+  const [input, setInput] = useState(override || '');
+  const effectiveDir = override || detectedDir;
+  const textMain = isDark ? 'text-[#F0F9FC]' : 'text-slate-900';
+  const textSub = isDark ? 'text-[#8FAAB8]' : 'text-slate-500';
+  const cardCls = isDark
+    ? 'bg-[#090D14] border-white/[0.07]'
+    : 'bg-white border-slate-200/90';
+
+  return (
+    <div
+      className={`fixed inset-0 z-[60] backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 ${
+        isDark ? 'bg-black/75' : 'bg-slate-900/45'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-2xl max-h-[88vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${
+          isDark ? 'bg-[#080C12] border-white/[0.10]' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div
+          className={`px-5 py-4 border-b flex items-start justify-between gap-4 shrink-0 ${
+            isDark ? 'bg-[#0B1018] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <Settings className="w-3.5 h-3.5 text-[#2B8B84]" />
+              <span
+                className={`text-[9.5px] font-bold uppercase tracking-[0.1em] ${
+                  isDark ? 'text-[#BBE9F4]' : 'text-[#2B8B84]'
+                }`}
+              >
+                Workspace Setting · ADR Directory
+              </span>
+            </div>
+            <h2 className={`text-[15px] font-bold tracking-[-0.02em] ${textMain}`}>
+              ADR ディレクトリの上書き設定
+            </h2>
+            <p className={`text-[11px] mt-0.5 ${textSub}`}>
+              {workspace.org}/{workspace.name} · 設定はローカル DB に保存され、リポジトリには書き込みません（ADR-0002）。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close"
+            className={`p-1.5 rounded-lg border cursor-pointer shrink-0 ${
+              isDark
+                ? 'bg-[#1E293B] hover:bg-[#334155] border-white/10 text-slate-300'
+                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className={`flex-1 overflow-y-auto px-5 py-5 space-y-4 ${isDark ? 'bg-[#030508]' : 'bg-slate-50/70'}`}>
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  Effective directory
+                </div>
+                <div className={`mt-1 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border font-mono text-[11px] ${
+                  isDark
+                    ? 'bg-[#05080D] border-white/[0.07] text-[#BBE9F4]'
+                    : 'bg-slate-50 border-slate-200 text-[#243D78]'
+                }`}>
+                  <FolderOpen className="w-3.5 h-3.5 text-[#2B8B84]" />
+                  {effectiveDir}/
+                </div>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold ${
+                  override
+                    ? isDark
+                      ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                    : isDark
+                    ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                }`}
+              >
+                {override ? 'Custom override (local DB)' : 'Auto-detected'}
+              </span>
+            </div>
+
+            <div>
+              <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5">
+                Auto-detection order (first existing directory wins)
+              </div>
+              <div className="space-y-1">
+                {ADR_DIRECTORY_CANDIDATES.map((dir, idx) => {
+                  const detected = dir === detectedDir;
+                  const active = dir === effectiveDir;
+                  return (
+                    <button
+                      key={dir}
+                      type="button"
+                      onClick={() => setInput(dir)}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left text-[10.5px] font-mono cursor-pointer ${
+                        active
+                          ? isDark
+                            ? 'bg-[#0E1824] border-[#2B8B84]/60 text-[#BBE9F4]'
+                            : 'bg-[#BBE9F4]/30 border-[#2B8B84]/50 text-[#243D78]'
+                          : isDark
+                          ? 'bg-[#0B1018] border-white/[0.05] text-slate-300 hover:border-white/[0.12]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {idx + 1}. {dir}/
+                      </span>
+                      <span className={`text-[9px] font-sans font-semibold shrink-0 ${textSub}`}>
+                        {detected ? 'auto-detected' : active ? 'override' : 'fallback'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div>
+              <label className={`block text-[10.5px] font-semibold ${textMain}`}>
+                Override directory (relative to Workspace root)
+              </label>
+              <p className={`text-[10px] mt-0.5 ${textSub}`}>
+                空にすると自動検出に戻ります。指定できるのは 1 ディレクトリのみです。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={`e.g. ${detectedDir}`}
+                spellCheck="false"
+                className={`flex-1 min-w-[220px] h-9 px-3 rounded-xl border font-mono text-[11px] focus:outline-none ${
+                  isDark
+                    ? 'bg-[#030508] border-white/[0.08] text-[#F0F9FC] placeholder:text-[#5B7785] focus:border-[#2B8B84]'
+                    : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-[#2B8B84]'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => onSave(input.trim())}
+                disabled={!input.trim()}
+                className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Save override
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInput('');
+                  onClear();
+                }}
+                className={`h-9 px-3 rounded-xl border text-[10.5px] font-semibold cursor-pointer ${
+                  isDark
+                    ? 'bg-[#0A0F17] hover:bg-white/[0.05] border-white/[0.08] text-slate-300'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                Use auto
+              </button>
+            </div>
+            <div
+              className={`rounded-xl border px-3 py-2.5 text-[10px] leading-relaxed ${
+                isDark
+                  ? 'bg-white/[0.02] border-white/[0.06] text-[#8FAAB8]'
+                  : 'bg-slate-50 border-slate-200 text-slate-500'
+              }`}
+            >
+              対象はそのディレクトリ直下の <code>.md</code> のうち、ファイル名が <code>NNNN-</code> で始まるものだけです。
+              例: <code>0012-orpc-messageport.md</code> -&gt; <code>ADR-0012</code>。解釈できない ADR は Markdown 全体をそのまま表示します。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StateGalleryModal({ isDark, onClose, onOpenAuth, showToast }) {
+  const textMain = isDark ? 'text-[#F0F9FC]' : 'text-slate-900';
+  const textSub = isDark ? 'text-[#8FAAB8]' : 'text-slate-500';
+  const sectionCls = isDark
+    ? 'bg-[#070B10] border-white/[0.07]'
+    : 'bg-white border-slate-200/90';
+  const btnPrimary =
+    'px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110';
+  const btnGhost = isDark
+    ? 'px-3 py-1.5 rounded-lg bg-[#0A0F17] hover:bg-white/[0.05] border border-white/[0.08] text-slate-300 text-[10.5px] font-semibold cursor-pointer'
+    : 'px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[10.5px] font-semibold cursor-pointer';
+
+  const sections = [
+    {
+      key: 'missing-ael',
+      caption: '01 · `.ael/` が無い（空状態）',
+      node: (
+        <StatePanel
+          tone="neutral"
+          icon={Layers}
+          eyebrow="Workspace · AEL"
+          title=".ael/ が見つかりません"
+          description="この Workspace には AEL Spec がありません。アーキテクチャ図と PR の影響判定は利用できませんが、Issue / PR と ADR の閲覧はそのまま使えます。"
+          details={['Search: .ael/ (not found)', 'Diagram area shows onboarding guidance']}
+          isDark={isDark}
+          compact
+          actions={
+            <>
+              <button type="button" onClick={() => showToast('Opening AEL introduction guide...')} className={btnPrimary}>
+                AEL を導入する
+              </button>
+              <button type="button" onClick={() => showToast('Rescanning workspace...')} className={btnGhost}>
+                再スキャン
+              </button>
+            </>
+          }
+        />
+      ),
+    },
+    {
+      key: 'unsupported-ael',
+      caption: '02 · AEL のバージョンがサポート外（エラー）',
+      node: (
+        <StatePanel
+          tone="warning"
+          icon={AlertTriangle}
+          eyebrow="Workspace · AEL Version"
+          title="サポート外の AEL バージョン"
+          description="この Workspace の Spec は同梱 CLI より新しい AEL 構文を使っています。版が固定されているため、図を部分的に描かず Workspace 単位のエラーとして表示します。"
+          details={['Bundled ael: 0.3.0 (pinned)', 'Workspace requires: ael > 0.3.x', 'Reference: .ael/ael.pins / kcl.mod']}
+          isDark={isDark}
+          compact
+          actions={
+            <>
+              <button type="button" onClick={() => showToast('Opening Archadia releases...')} className={btnPrimary}>
+                Archadia の更新を確認
+              </button>
+              <button type="button" onClick={() => showToast('Copied ael version details')} className={btnGhost}>
+                詳細をコピー
+              </button>
+            </>
+          }
+        />
+      ),
+    },
+    {
+      key: 'validation-failed',
+      caption: '03 · AEL Spec の検証に失敗した（エラー）',
+      node: (
+        <StatePanel
+          tone="error"
+          icon={FileSearch}
+          eyebrow="Workspace · AEL Validation"
+          title="AEL Spec の検証に失敗しました"
+          description="ael map --json / ael inspect --all --json の出力を Zod スキーマで検証できませんでした。部分的な図は描画しません。Spec を修正してから再読み込みしてください。"
+          details={['$ ael map --json', 'exit code: 1', '.ael/system.k:42: unknown reference component(renderr_fsd)']}
+          isDark={isDark}
+          compact
+          actions={
+            <>
+              <button type="button" onClick={() => showToast('Retrying ael map --json...')} className={btnPrimary}>
+                再読み込み
+              </button>
+              <button type="button" onClick={() => showToast('Opening ael check output...')} className={btnGhost}>
+                CLI 出力を見る
+              </button>
+            </>
+          }
+        />
+      ),
+    },
+    {
+      key: 'unauthenticated',
+      caption: '04 · 未認証（Issue / PR 領域の案内）',
+      node: (
+        <StatePanel
+          tone="warning"
+          icon={KeyRound}
+          eyebrow="Issue / PR Area · GitHub Auth"
+          title="GitHub に未認証です"
+          description="Issue / PR を同期するには GitHub 認証が必要です。gh CLI の認証情報を流用するか、Fine-grained PAT を登録してください。公開リポジトリは未認証でも読めますが、1 時間 60 リクエストに制限されます。"
+          details={['gh CLI: not logged in / not found', 'PAT: not registered', 'ADR & Architecture diagram: still available']}
+          isDark={isDark}
+          compact
+          actions={
+            <>
+              <button type="button" onClick={() => onOpenAuth && onOpenAuth()} className={btnPrimary}>
+                GitHub 認証画面を開く
+              </button>
+              <button type="button" onClick={() => showToast('Checking gh auth token...')} className={btnGhost}>
+                gh CLI を確認
+              </button>
+            </>
+          }
+        />
+      ),
+    },
+    {
+      key: 'offline',
+      caption: '05 · オフライン（キャッシュ表示 + バナー）',
+      node: (
+        <div className={`rounded-2xl border p-4 space-y-3 ${sectionCls}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              Issue / PR Area · Offline
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-semibold ${
+                isDark
+                  ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+            >
+              <WifiOff className="w-3 h-3" />
+              Cached
+            </span>
+          </div>
+          <NoticeBanner
+            tone="warning"
+            icon={WifiOff}
+            title="オフラインです — 最後に同期したキャッシュを表示しています"
+            isDark={isDark}
+            action={
+              <button
+                type="button"
+                disabled
+                className="px-2 py-1 rounded-lg border border-current/25 text-[9.5px] font-semibold opacity-60 cursor-not-allowed inline-flex items-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Sync
+              </button>
+            }
+          >
+            最後の同期: 2026-12-18 12:42（5 分前）。接続が回復すると自動で再同期します。手動更新はオフライン中は無効です。
+          </NoticeBanner>
+          <div
+            className={`rounded-xl border p-3 space-y-1.5 ${
+              isDark ? 'bg-[#090D14] border-white/[0.06]' : 'bg-slate-50 border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-[10.5px] tabular-nums-strict">
+              <span className={`font-bold ${textMain}`}>PR #152</span>
+              <span className={`truncate ${textSub}`}>End-to-end streaming AST &amp; .ael/ incremental graph pipeline</span>
+            </div>
+            <div className={`text-[10px] ${textSub}`}>
+              キャッシュ済みの Issue / PR はそのまま閲覧でき、ADR と図もローカルで動きます。
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'no-flow',
+      caption: '06 · Flow が無い（Data Flow モードの空状態）',
+      node: (
+        <StatePanel
+          tone="neutral"
+          icon={Network}
+          eyebrow="Diagram · Data Flow Mode"
+          title="Flow が定義されていません"
+          description="この AEL Spec には Flow エンティティがありません。Architecture モードでは Component と uses の関係を表示できます。Flow を追加すると Data Flow モードで表示されます。"
+          details={['ael inspect --all --json', 'flows: []']}
+          isDark={isDark}
+          compact
+          actions={
+            <button type="button" onClick={() => showToast('Switching to Architecture mode')} className={btnPrimary}>
+              Architecture モードに切り替え
+            </button>
+          }
+        />
+      ),
+    },
+    {
+      key: 'non-github-origin',
+      caption: '07 · GitHub 以外の origin（Issue / PR 無効）',
+      node: (
+        <StatePanel
+          tone="warning"
+          icon={Github}
+          eyebrow="Workspace · Remote Origin"
+          title="GitHub 以外の origin です"
+          description="origin が github.com ではないため、Issue / PR の同期は無効です。ADR とアーキテクチャ図は引き続き利用できます。"
+          details={['origin: https://gitlab.example.com/acme/payment-core.git', 'Issue / PR features: disabled', 'Remote fetch: not attempted']}
+          isDark={isDark}
+          compact
+          actions={
+            <button type="button" onClick={() => showToast('Opening Workspace remote details...')} className={btnGhost}>
+              origin を確認
+            </button>
+          }
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div
+      className={`fixed inset-0 z-[60] backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 ${
+        isDark ? 'bg-black/75' : 'bg-slate-900/45'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-5xl max-h-[90vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${
+          isDark ? 'bg-[#080C12] border-white/[0.10]' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div
+          className={`px-5 py-4 border-b flex items-start justify-between gap-4 shrink-0 ${
+            isDark ? 'bg-[#0B1018] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              <span
+                className={`text-[9.5px] font-bold uppercase tracking-[0.1em] ${
+                  isDark ? 'text-[#BBE9F4]' : 'text-[#2B8B84]'
+                }`}
+              >
+                Design Mock · Empty & Error States
+              </span>
+            </div>
+            <h2 className={`text-[15px] font-bold tracking-[-0.02em] ${textMain}`}>
+              空状態・エラー状態カタログ
+            </h2>
+            <p className={`text-[11px] mt-0.5 ${textSub}`}>
+              仕様書 v1.2 と ADR-0001 / ADR-0004 / ADR-0005 / ADR-0006 をもとにした状態表示です。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close (Esc)"
+            className={`p-1.5 rounded-lg border cursor-pointer shrink-0 ${
+              isDark
+                ? 'bg-[#1E293B] hover:bg-[#334155] border-white/10 text-slate-300'
+                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className={`flex-1 overflow-y-auto px-5 py-5 ${isDark ? 'bg-[#030508]' : 'bg-slate-50/70'}`}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {sections.map((section) => (
+              <div key={section.key} className={`rounded-2xl border p-3 space-y-2 ${sectionCls}`}>
+                <div className={`text-[10px] font-semibold ${textMain}`}>{section.caption}</div>
+                {section.node}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DataFlowEmptyState({ isDark, onSwitchArchitecture }) {
+  return (
+    <div className="w-full h-full flex items-center justify-center p-6">
+      <div className="max-w-md w-full">
+        <StatePanel
+          tone="neutral"
+          icon={Network}
+          eyebrow="Data Flow モード"
+          title="Flow が定義されていません"
+          description="この AEL Spec には Flow エンティティがありません。Architecture モードでは Component と uses の関係を表示できます。"
+          isDark={isDark}
+          compact
+          actions={
+            <button
+              type="button"
+              onClick={onSwitchArchitecture}
+              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110"
+            >
+              Architecture モードに切り替え
+            </button>
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // SCREEN 2: FULL WORKSPACE COCKPIT (Spatial Canvas + Split-Pane IDE)
 // ============================================================================
 
@@ -2363,6 +3810,10 @@ function WorkspaceCockpit({
   motionEnabled,
   onToggleMotion,
   showToast,
+  authScenario,
+  onAuthScenarioChange,
+  onOpenAuth,
+  onOpenStates,
 }) {
   const [viewMode, setViewMode] = useState('spatial'); // 'spatial' | 'ide'
   const [diagramMode, setDiagramMode] = useState('dataflow'); // 'architecture' | 'dataflow'
@@ -2372,6 +3823,8 @@ function WorkspaceCockpit({
 
   const [spatialDrawer, setSpatialDrawer] = useState(null);
   const [adrModalId, setAdrModalId] = useState(null);
+  const [isAdrSettingsOpen, setIsAdrSettingsOpen] = useState(false);
+  const [adrOverride, setAdrOverride] = useState(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [spatialCam, setSpatialCam] = useState({ x: 40, y: 80, zoom: 0.62 });
   const [ideCam, setIdeCam] = useState({ x: 40, y: 24, zoom: 0.48 });
@@ -2399,6 +3852,15 @@ function WorkspaceCockpit({
   const isDark = theme === 'dark';
   const activePrOverlay = PULL_REQUESTS.find((p) => p.id === activePrOverlayId) || null;
   const activeModalAdr = ADRS.find((a) => a.id === adrModalId) || null;
+  const authChip = getAuthChipMeta(authScenario);
+  const effectiveAdrDir = adrOverride || workspace.adrDir || 'docs/adr';
+  const modalAdrComponents = activeModalAdr
+    ? splitAdrComponents(activeModalAdr, components)
+    : { valid: [], unknown: [] };
+
+  useEffect(() => {
+    setAdrOverride(null);
+  }, [workspace.id]);
 
   const fitSpatialView = () => {
     if (!spatialViewportRef.current) return;
@@ -2716,68 +4178,112 @@ function WorkspaceCockpit({
             {pr.summary}
           </p>
 
-          <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-2">
-              Changed Files -&gt; .ael/ Nodes ({pr.changedFiles.length})
-            </div>
-            <div
-              className={`rounded-xl border divide-y tabular-nums-strict overflow-hidden ${
-                isDark
-                  ? 'bg-[#090D14] border-white/[0.06] divide-white/[0.05]'
-                  : 'bg-white border-slate-200/80 divide-slate-100'
-              }`}
-            >
-              {pr.changedFiles.map((f) => {
-                const comp = components.find((c) => c.id === f.componentId);
-                return (
-                  <div
-                    key={f.path}
-                    className={`px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] ${
-                      isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileCode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className={`truncate ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                        {f.path}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <span className="text-emerald-500 font-semibold">{f.adds}</span>
-                      <span className="text-rose-400 font-semibold">{f.dels}</span>
-                      <button
-                        onClick={() => selectComponent(f.componentId)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                          isDark
-                            ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
-                            : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
-                        }`}
-                      >
-                        {comp?.label}
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10.5px] font-semibold text-slate-400">Linked ADRs:</span>
-            {pr.relatedAdrs.map((adrId) => (
-              <button
-                key={adrId}
-                onClick={() => setSelectedEntity({ type: 'adr', id: adrId })}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+          <div className="space-y-3">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-2">
+                Changed Files -&gt; .ael/ Nodes ({pr.changedFiles.length})
+              </div>
+              <div
+                className={`rounded-xl border divide-y tabular-nums-strict overflow-hidden ${
                   isDark
-                    ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-300'
-                    : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                    ? 'bg-[#090D14] border-white/[0.06] divide-white/[0.05]'
+                    : 'bg-white border-slate-200/80 divide-slate-100'
                 }`}
               >
-                {adrId}
-              </button>
-            ))}
+                {pr.changedFiles.map((f) => {
+                  const comp = components.find((c) => c.id === f.componentId);
+                  return (
+                    <div
+                      key={f.path}
+                      className={`px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] ${
+                        isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileCode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className={`truncate ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                          {f.path}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="text-emerald-500 font-semibold">{f.adds}</span>
+                        <span className="text-rose-400 font-semibold">{f.dels}</span>
+                        <button
+                          onClick={() => selectComponent(f.componentId)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                            isDark
+                              ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
+                              : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          {comp?.label}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {pr.unmappedFiles && pr.unmappedFiles.length > 0 && (
+              <div>
+                <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-500 mb-2">
+                  <AlertTriangle className="w-3 h-3" />
+                  Unmapped ({pr.unmappedFiles.length})
+                  <span className="normal-case tracking-normal font-normal text-slate-400">
+                    · どの Component の owns グロブにも一致しないファイル
+                  </span>
+                </div>
+                <div
+                  className={`rounded-xl border divide-y tabular-nums-strict overflow-hidden ${
+                    isDark
+                      ? 'bg-amber-500/[0.03] border-amber-500/20 divide-amber-500/10'
+                      : 'bg-amber-50/40 border-amber-200/80 divide-amber-100'
+                  }`}
+                >
+                  {pr.unmappedFiles.map((f) => (
+                    <div
+                      key={f.path}
+                      className={`px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] ${
+                        isDark ? 'hover:bg-amber-500/[0.05]' : 'hover:bg-amber-50/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileCode className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span className={`truncate ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                          {f.path}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="text-emerald-500 font-semibold">{f.adds}</span>
+                        <span className="text-rose-400 font-semibold">{f.dels}</span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                            isDark
+                              ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                              : 'bg-amber-50 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          Unmapped
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Linked ADRs (route: via impacted Component / referenced in body)
+            </div>
+            <PrAdrLinkRoutes
+              links={resolvePrAdrLinks(pr, ADRS, components)}
+              onOpen={(adrId) => setSelectedEntity({ type: 'adr', id: adrId })}
+              isDark={isDark}
+            />
           </div>
         </div>
       );
@@ -2785,6 +4291,10 @@ function WorkspaceCockpit({
 
     if (selectedEntity.type === 'adr') {
       const adr = ADRS.find((a) => a.id === selectedEntity.id) || ADRS[0];
+      const { valid: validComponents, unknown: unknownComponents } = splitAdrComponents(
+        adr,
+        components
+      );
       return (
         <div key={`adr-${adr.id}`} className="max-w-4xl space-y-5 animate-panel-in">
           <div className={`pb-4 border-b ${borderCls}`}>
@@ -2797,8 +4307,8 @@ function WorkspaceCockpit({
             </div>
             <h2 className={`text-[15px] font-bold tracking-[-0.02em] ${textMain}`}>{adr.title}</h2>
             <div className="flex flex-wrap items-center gap-2 mt-3">
-              <span className="text-[10.5px] text-slate-400">Impacted Nodes:</span>
-              {adr.impactedComponents.map((cid) => {
+              <span className="text-[10.5px] text-slate-400">Component Links (frontmatter components:):</span>
+              {validComponents.map((cid) => {
                 const c = components.find((x) => x.id === cid);
                 return (
                   <button
@@ -2815,6 +4325,20 @@ function WorkspaceCockpit({
                   </button>
                 );
               })}
+              {unknownComponents.map((cid) => (
+                <span
+                  key={cid}
+                  title="AEL Spec に存在しない component id のためリンクを作成しません"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${
+                    isDark
+                      ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  {cid} (unknown id)
+                </span>
+              ))}
               {adr.relatedPrs.map((prId) => {
                 const pr = PULL_REQUESTS.find((p) => p.id === prId);
                 return (
@@ -2832,6 +4356,19 @@ function WorkspaceCockpit({
                 );
               })}
             </div>
+            {unknownComponents.length > 0 && (
+              <div className="mt-3">
+                <NoticeBanner
+                  tone="warning"
+                  icon={AlertTriangle}
+                  title="存在しない component id が frontmatter の components: に書かれています"
+                  isDark={isDark}
+                >
+                  {unknownComponents.join(', ')} は AEL Spec に存在しません。リンクは作成せず、警告のみ表示しています。
+                  component の名前変更や削除に ADR が追いついているか確認してください（ADR-0005）。
+                </NoticeBanner>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -3161,8 +4698,64 @@ function WorkspaceCockpit({
           </button>
         </div>
 
-        {/* Right: PR Impact Dropdown, Motion Toggle, Light/Dark Switcher, Cmd+K */}
+        {/* Right: ADR Directory, Auth, States, PR Impact Dropdown, Motion Toggle, Light/Dark Switcher, Cmd+K */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsAdrSettingsOpen(true)}
+            title={`ADR Directory (${effectiveAdrDir}/)`}
+            className={`h-8 px-2.5 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isDark
+                ? 'bg-[#0A0F17] hover:bg-[#111926] border-white/[0.07] text-[#C8E4EE]'
+                : 'bg-white/90 hover:bg-slate-50 border-slate-200/90 text-slate-700'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5 text-[#2B8B84]" />
+            <span className="hidden xl:inline">ADR dir</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            title={
+              authChip.preset.activeMethod === 'pat'
+                ? 'GitHub Auth: PAT active'
+                : authChip.preset.activeMethod === 'gh-cli'
+                ? 'GitHub Auth: gh CLI active'
+                : 'GitHub Auth: unauthenticated'
+            }
+            className={`h-8 px-2.5 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              authChip.tone === 'warn'
+                ? isDark
+                  ? 'bg-amber-500/10 hover:bg-amber-500/15 border-amber-400/30 text-amber-200'
+                  : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900'
+                : isDark
+                ? 'bg-emerald-500/10 hover:bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+            }`}
+          >
+            {authChip.tone === 'warn' ? (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="hidden md:inline">{authChip.label}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenStates}
+            title="Empty & Error States catalog"
+            className={`h-8 px-2 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isDark
+                ? 'bg-[#0A0F17] hover:bg-[#111926] border-white/[0.07] text-[#8FAAB8]'
+                : 'bg-white/90 hover:bg-slate-200/60 border-slate-200/90 text-slate-500'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">States</span>
+          </button>
+
           <div ref={prMenuRef} className="hidden lg:flex items-center relative">
             <button
               type="button"
@@ -3391,6 +4984,17 @@ function WorkspaceCockpit({
             </div>
           </div>
 
+          {diagramMode === 'dataflow' && workspace.hasFlow === false ? (
+            <div className="absolute inset-0 flex items-center justify-center p-6 pb-20">
+              <div className="w-full max-w-lg">
+                <DataFlowEmptyState
+                  isDark={isDark}
+                  onSwitchArchitecture={() => setDiagramMode('architecture')}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
           <div
             className={`absolute bottom-4 left-4 z-20 inline-flex items-center gap-0.5 p-1 rounded-xl backdrop-blur-xl border shadow-sm tabular-nums-strict transition-colors duration-300 ${
               isDark
@@ -3460,6 +5064,8 @@ function WorkspaceCockpit({
               draggable
             />
           </InfiniteCanvas>
+            </>
+          )}
 
           {inspectorOpen && inspectorNode && (
             <aside
@@ -3558,6 +5164,43 @@ function WorkspaceCockpit({
                     </div>
                   </div>
                 )}
+
+                {activePrOverlay &&
+                  activePrOverlay.unmappedFiles &&
+                  activePrOverlay.unmappedFiles.length > 0 && (
+                    <div>
+                      <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-amber-500 mb-1.5 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3 h-3" />
+                        Unmapped
+                      </div>
+                      <div className="space-y-1">
+                        {activePrOverlay.unmappedFiles.map((f) => (
+                          <div
+                            key={f.path}
+                            className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[10px] tabular-nums-strict ${
+                              isDark
+                                ? 'bg-amber-500/[0.06] border-amber-500/[0.16] text-slate-200'
+                                : 'bg-amber-50/70 border-amber-200/80 text-slate-800'
+                            }`}
+                          >
+                            <span className="truncate" title={f.path}>
+                              {f.path.split('/').pop()}
+                            </span>
+                            <span
+                              className={`shrink-0 font-semibold ${
+                                isDark ? 'text-amber-300' : 'text-amber-800'
+                              }`}
+                            >
+                              {f.adds} {f.dels}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className={`text-[9.5px] mt-1.5 leading-relaxed ${isDark ? 'text-[#8FAAB8]' : 'text-slate-500'}`}>
+                        PR #{activePrOverlay.number} の変更ファイルのうち、どの Component の owns グロブにも一致しないもの。
+                      </div>
+                    </div>
+                  )}
 
                 <div>
                   <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5 flex items-center justify-between">
@@ -3684,18 +5327,66 @@ function WorkspaceCockpit({
                   {spatialDrawer === 'prs'
                     ? `Pull Requests (${PULL_REQUESTS.length})`
                     : spatialDrawer === 'adrs'
-                    ? `ADRs (${ADRS.length})`
+                    ? `ADRs (${ADRS.length}) · ${effectiveAdrDir}/`
                     : `Issues (${ISSUES.length})`}
                 </span>
-                <button
-                  onClick={() => setSpatialDrawer(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {spatialDrawer === 'adrs' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAdrSettingsOpen(true)}
+                      title="ADR Directory settings"
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer ${
+                        isDark
+                          ? 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300'
+                          : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <Settings className="w-3 h-3 text-[#2B8B84]" />
+                      ADR dir
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setSpatialDrawer(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="p-4 overflow-y-auto space-y-2.5">
+                {(spatialDrawer === 'prs' || spatialDrawer === 'issues') &&
+                authChip.tone === 'warn' ? (
+                  <StatePanel
+                    tone="warning"
+                    icon={KeyRound}
+                    eyebrow="Issue / PR Area · GitHub Auth"
+                    title="GitHub に未認証です"
+                    description="Issue / PR を同期するには GitHub 認証が必要です。gh CLI の認証情報を流用するか、Fine-grained PAT を登録してください。公開リポジトリは未認証でも読めますが、1 時間 60 リクエストに制限されます。"
+                    details={[
+                      authChip.preset.gh.installed
+                        ? 'gh CLI: installed · not logged in'
+                        : 'gh CLI: not found',
+                      'PAT: not registered',
+                    ]}
+                    isDark={isDark}
+                    compact
+                    actions={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSpatialDrawer(null);
+                          if (onOpenAuth) onOpenAuth();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110"
+                      >
+                        GitHub 認証画面を開く
+                      </button>
+                    }
+                  />
+                ) : (
+                <>
                 {spatialDrawer === 'prs' &&
                   PULL_REQUESTS.map((pr, idx) => (
                     <div
@@ -3778,6 +5469,16 @@ function WorkspaceCockpit({
                           </span>
                         </div>
                         <div className="text-[10.5px] text-slate-400 truncate">{adr.filePath}</div>
+                        {(() => {
+                          const unknown = splitAdrComponents(adr, components).unknown;
+                          if (unknown.length === 0) return null;
+                          return (
+                            <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[9.5px] font-semibold bg-amber-50 border-amber-200 text-amber-900">
+                              <AlertTriangle className="w-3 h-3" />
+                              Unknown component id: {unknown.join(', ')}
+                            </div>
+                          );
+                        })()}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
@@ -3840,6 +5541,8 @@ function WorkspaceCockpit({
                       </button>
                     </div>
                   ))}
+                </>
+                )}
               </div>
             </div>
           )}
@@ -4049,7 +5752,7 @@ function WorkspaceCockpit({
                     ) : (
                       <ChevronRight className="w-3 h-3" />
                     )}
-                    ADRs (docs/adr/)
+                    ADRs ({effectiveAdrDir}/)
                   </span>
                   <span className="tabular-nums-strict">{ADRS.length}</span>
                 </button>
@@ -4057,6 +5760,7 @@ function WorkspaceCockpit({
                   <div className="mt-1 space-y-0.5 pl-1.5">
                     {ADRS.map((adr) => {
                       const active = selectedEntity.type === 'adr' && selectedEntity.id === adr.id;
+                      const unknown = splitAdrComponents(adr, components).unknown;
                       return (
                         <button
                           key={adr.id}
@@ -4074,6 +5778,14 @@ function WorkspaceCockpit({
                           <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                           <span className="text-[10px] font-bold shrink-0">{adr.id}</span>
                           <span className="truncate text-slate-400">{adr.title}</span>
+                          {unknown.length > 0 && (
+                            <span
+                              title={`Unknown component id: ${unknown.join(', ')}`}
+                              className="ml-auto shrink-0 text-amber-500"
+                            >
+                              <AlertTriangle className="w-3 h-3" />
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -4222,6 +5934,13 @@ function WorkspaceCockpit({
                 </div>
 
                 <div className="relative flex-1 min-h-0 overflow-hidden">
+                  {diagramMode === 'dataflow' && workspace.hasFlow === false ? (
+                    <DataFlowEmptyState
+                      isDark={isDark}
+                      onSwitchArchitecture={() => setDiagramMode('architecture')}
+                    />
+                  ) : (
+                  <>
                   <InfiniteCanvas
                     camera={ideCam}
                     onChangeCamera={setIdeCam}
@@ -4279,6 +5998,8 @@ function WorkspaceCockpit({
                       Fit
                     </button>
                   </div>
+                  </>
+                  )}
                 </div>
               </div>
             )}
@@ -4597,15 +6318,27 @@ function WorkspaceCockpit({
                 isDark ? 'bg-[#0B1018] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
               }`}
             >
+              {modalAdrComponents.unknown.length > 0 && (
+                <div className="w-full">
+                  <NoticeBanner
+                    tone="warning"
+                    icon={AlertTriangle}
+                    title="存在しない component id が frontmatter の components: に書かれています"
+                    isDark={isDark}
+                  >
+                    {modalAdrComponents.unknown.join(', ')} は AEL Spec に存在しないため、Component Link を作成していません（ADR-0005）。
+                  </NoticeBanner>
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`text-[10px] font-semibold uppercase tracking-[0.08em] ${
                     isDark ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  Impacted Nodes:
+                  Component Links:
                 </span>
-                {activeModalAdr.impactedComponents.map((cid) => {
+                {modalAdrComponents.valid.map((cid) => {
                   const comp = components.find((c) => c.id === cid);
                   return (
                     <button
@@ -4625,6 +6358,20 @@ function WorkspaceCockpit({
                     </button>
                   );
                 })}
+                {modalAdrComponents.unknown.map((cid) => (
+                  <span
+                    key={cid}
+                    title="AEL Spec に存在しない component id のためリンクしません"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold ${
+                      isDark
+                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    <AlertTriangle className="w-3 h-3" />
+                    {cid} (unknown id)
+                  </span>
+                ))}
               </div>
 
               {activeModalAdr.relatedPrs.length > 0 && (
@@ -4742,6 +6489,23 @@ function WorkspaceCockpit({
           </div>
         </div>
       )}
+
+      {isAdrSettingsOpen && (
+        <AdrDirectorySettingsModal
+          isDark={isDark}
+          workspace={workspace}
+          override={adrOverride}
+          onSave={(path) => {
+            setAdrOverride(path);
+            showToast(`ADR directory override saved: ${path}/`);
+          }}
+          onClear={() => {
+            setAdrOverride(null);
+            showToast(`ADR directory reset to auto-detected (${workspace.adrDir || 'docs/adr'}/)`);
+          }}
+          onClose={() => setIsAdrSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -4768,10 +6532,15 @@ export default function App() {
   const [isAddRepoOpen, setIsAddRepoOpen] = useState(false);
   const [newRepoPath, setNewRepoPath] = useState('');
 
+  const [authScenario, setAuthScenario] = useState('gh');
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isStatesOpen, setIsStatesOpen] = useState(false);
+
   const [toast, setToast] = useState(null);
 
   const isDark = theme === 'dark';
   const selectedWs = workspaces.find((w) => w.id === selectedWsId) || workspaces[0];
+  const authChip = getAuthChipMeta(authScenario);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -4816,6 +6585,9 @@ export default function App() {
       adrsCount: 1,
       aelStatus: 'valid',
       aelViolations: 0,
+      adrDir: 'docs/adr',
+      hasFlow: true,
+      originUrl: `https://github.com/local/${name}.git`,
       tree: [
         {
           name: '.ael',
@@ -4870,6 +6642,8 @@ export default function App() {
         setActivePopover(null);
         setIsPickerOpen(false);
         setIsAddRepoOpen(false);
+        setIsAuthOpen(false);
+        setIsStatesOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -4984,6 +6758,10 @@ export default function App() {
           motionEnabled={motionEnabled}
           onToggleMotion={() => setMotionEnabled((m) => !m)}
           showToast={showToast}
+          authScenario={authScenario}
+          onAuthScenarioChange={setAuthScenario}
+          onOpenAuth={() => setIsAuthOpen(true)}
+          onOpenStates={() => setIsStatesOpen(true)}
         />
       ) : (
         /* SCREEN 1: HOME SCREEN (Seamless Aurora Slate Full-Bleed) */
@@ -5133,6 +6911,48 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              <span
+                className={`w-px h-4 mx-0.5 ${isDark ? 'bg-white/[0.08]' : 'bg-slate-900/[0.08]'}`}
+              />
+
+              {/* [ github auth ] Screen Entry */}
+              <button
+                type="button"
+                onClick={() => setIsAuthOpen(true)}
+                title="GitHub Authentication settings"
+                className={`h-8 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                  authChip.tone === 'warn'
+                    ? isDark
+                      ? 'hover:bg-amber-500/15 text-amber-200'
+                      : 'hover:bg-amber-50 text-amber-800'
+                    : isDark
+                    ? 'hover:bg-white/[0.07] text-emerald-300'
+                    : 'hover:bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {authChip.tone === 'warn' ? (
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                ) : (
+                  <KeyRound className="w-3.5 h-3.5" />
+                )}
+                <span>{authChip.label}</span>
+              </button>
+
+              {/* [ states ] Empty & Error States catalog */}
+              <button
+                type="button"
+                onClick={() => setIsStatesOpen(true)}
+                title="Empty & Error States catalog"
+                className={`h-8 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                  isDark
+                    ? 'hover:bg-white/[0.07] text-[#E2F3F8]'
+                    : 'hover:bg-slate-900/[0.05] text-slate-700'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden md:inline">States</span>
+              </button>
 
               <span
                 className={`w-px h-4 mx-0.5 ${isDark ? 'bg-white/[0.08]' : 'bg-slate-900/[0.08]'}`}
@@ -5569,10 +7389,32 @@ export default function App() {
         </div>
       )}
 
+      {isAuthOpen && (
+        <GitHubAuthScreen
+          isDark={isDark}
+          scenario={authScenario}
+          onScenarioChange={setAuthScenario}
+          onClose={() => setIsAuthOpen(false)}
+          showToast={showToast}
+        />
+      )}
+
+      {isStatesOpen && (
+        <StateGalleryModal
+          isDark={isDark}
+          onClose={() => setIsStatesOpen(false)}
+          onOpenAuth={() => {
+            setIsStatesOpen(false);
+            setIsAuthOpen(true);
+          }}
+          showToast={showToast}
+        />
+      )}
+
       {/* Global Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl border text-[11px] shadow-2xl flex items-center gap-2 animate-pop-in ${
+          className={`fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl border text-[11px] shadow-2xl flex items-center gap-2 animate-pop-in ${
             isDark
               ? 'bg-[#0A0F17] border-[#BBE9F4]/25 text-[#F0F9FC]'
               : 'bg-[#080C12] border-[#BBE9F4]/20 text-[#F0F9FC]'
