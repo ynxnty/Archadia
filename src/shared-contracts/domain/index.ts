@@ -1,4 +1,5 @@
 export * from './appearance'
 export * from './auth'
 export * from './errors'
+export * from './update'
 export * from './workspace'

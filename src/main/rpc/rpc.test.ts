@@ -63,6 +63,15 @@ function createTestRouter(
         removePat: async () => unauthenticatedStatus,
         getAccessToken: async () => null,
       },
+      updateService: {
+        check: async () => ({
+          status: 'up-to-date',
+          currentVersion: getVersion(),
+          latestVersion: getVersion(),
+          releaseUrl: 'https://github.com/ynxnty/Archadia/releases/latest',
+          checkedAt: '2026-01-01T00:00:00.000Z',
+        }),
+      },
       pickFolder,
     }),
     close: () => database.close(),

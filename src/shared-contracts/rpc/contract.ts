@@ -9,6 +9,7 @@ import {
   workerPingOutputSchema,
   workerUnavailableErrorDataSchema,
 } from '../schemas/rpc'
+import { checkForUpdatesInputSchema, updateCheckResultSchema } from '../schemas/update'
 import {
   listWorkspacesOutputSchema,
   pickFolderOutputSchema,
@@ -35,6 +36,9 @@ export const appContract = {
     appearance: {
       get: base.input(emptyInputSchema).output(appearanceSettingsSchema),
       set: base.input(appearanceSettingsSchema).output(appearanceSettingsSchema),
+    },
+    updates: {
+      check: base.input(checkForUpdatesInputSchema).output(updateCheckResultSchema),
     },
   },
   workspace: {

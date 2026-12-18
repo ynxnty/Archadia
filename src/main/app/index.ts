@@ -15,6 +15,8 @@ import { createPatStore } from '../security/keychain/pat-store'
 import { createWorkspaceService } from '../workspace/service'
 import { applyContentSecurityPolicy } from './csp'
 import { attachNavigationPolicy } from './navigation'
+import { createUpdateService } from './update-check'
+import { startUpdateCheckScheduler, type UpdateCheckScheduler } from './update-scheduler'
 import { startUtilityWorker, type UtilityWorkerConnection } from './utility-worker'
 import { createWindowConfig } from './window-config'
 
@@ -49,6 +51,7 @@ function createMainWindow(rendererUrl: string | undefined): BrowserWindow {
 
 let databaseConnection: DatabaseConnection | undefined
 let workerConnection: UtilityWorkerConnection | undefined
+let updateCheckScheduler: UpdateCheckScheduler | undefined
 
 app.whenReady().then(() => {
   databaseConnection = openAppDatabase(app.getPath('userData'))
@@ -69,12 +72,14 @@ app.whenReady().then(() => {
     patStore,
     probeGhCli: () => probeGhCli(),
   })
+  const updateService = createUpdateService({ currentVersion: app.getVersion() })
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
       appearanceSettings,
       workspaceService,
       authService,
+      updateService,
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow
@@ -91,6 +96,10 @@ app.whenReady().then(() => {
 
   workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
 
+  updateCheckScheduler = startUpdateCheckScheduler({
+    check: () => updateService.check({ force: true }),
+  })
+
   createMainWindow(rendererUrl)
 
   app.on('activate', () => {
@@ -101,6 +110,8 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  updateCheckScheduler?.stop()
+  updateCheckScheduler = undefined
   workerConnection?.dispose()
   workerConnection = undefined
   databaseConnection?.close()
