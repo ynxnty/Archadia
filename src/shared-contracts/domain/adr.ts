@@ -1,0 +1,61 @@
+export const ADR_DIRECTORY_CANDIDATES = [
+  'docs/adr',
+  'docs/adrs',
+  'docs/decisions',
+  'docs/architecture/decisions',
+  'adr',
+] as const
+
+export const ADR_FORMATS = ['madr', 'nygard', 'unparsed'] as const
+
+export type AdrFormat = (typeof ADR_FORMATS)[number]
+
+export interface AdrConsequences {
+  positive: string[]
+  tradeoffs: string[]
+}
+
+export interface AdrParsedDocument {
+  title: string
+  status: string | null
+  date: string | null
+  format: AdrFormat
+  parsed: boolean
+  components: string[]
+  context: string | null
+  decision: string | null
+  consequences: AdrConsequences
+}
+
+export interface AdrSummary {
+  id: string
+  number: number
+  fileName: string
+  filePath: string
+  title: string
+  status: string | null
+  date: string | null
+  format: AdrFormat
+  parsed: boolean
+  components: string[]
+}
+
+export interface AdrDetail extends AdrSummary {
+  content: string
+  context: string | null
+  decision: string | null
+  consequences: AdrConsequences
+}
+
+export interface AdrListResult {
+  workspaceId: string
+  directory: string | null
+  adrs: AdrSummary[]
+}
+
+export interface AdrDirectoryInfo {
+  workspaceId: string
+  configuredDirectory: string | null
+  detectedDirectory: string | null
+  directory: string | null
+}

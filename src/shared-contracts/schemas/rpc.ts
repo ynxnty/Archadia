@@ -20,3 +20,12 @@ export const notAGitRepositoryErrorDataSchema = z.strictObject({
 export const workspaceNotFoundErrorDataSchema = z.strictObject({
   workspaceId: z.string().min(1),
 })
+
+export const invalidAdrDirectoryErrorDataSchema = z.strictObject({
+  reason: z.enum(['outside-workspace']),
+})
+
+export const adrNotFoundErrorDataSchema = z.strictObject({
+  workspaceId: z.string().min(1),
+  adrId: z.string().min(1),
+})

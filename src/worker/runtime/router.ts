@@ -1,6 +1,7 @@
 import { implement } from '@orpc/server'
 import { workerContract } from '@shared-contracts/rpc'
 import { type AelRunner, createAelRunner, resolveAelBinaryPath } from '../ael-runner'
+import { parseAdrDocuments } from '../parser'
 import { watchWorkspace } from '../watcher'
 import { loadAelSpec } from './ael-spec'
 
@@ -46,6 +47,11 @@ export function createWorkerRouter(dependencies: WorkerRouterDependencies = {}) 
     ael: {
       version: os.ael.version.handler(() => getAelRunner().version()),
       loadSpec: os.ael.loadSpec.handler(({ input }) => loadAelSpec(getAelRunner(), input.rootPath)),
+    },
+    adr: {
+      parseDocuments: os.adr.parseDocuments.handler(({ input }) =>
+        parseAdrDocuments(input.documents),
+      ),
     },
     watcher: {
       watch: os.watcher.watch.handler(async ({ input, signal }) => {

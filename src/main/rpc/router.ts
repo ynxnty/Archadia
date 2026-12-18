@@ -5,8 +5,14 @@ import type { AppearanceSettingsRepository } from '../db/repositories/appearance
 import type { GithubSyncScheduler } from '../github/sync/scheduler'
 import type { GithubSyncService } from '../github/sync/service'
 import type { AuthService } from '../security/auth/service'
+import type { AdrService } from '../workspace/adr-service'
 import type { AelSpecService } from '../workspace/ael-spec-service'
-import { NotAGitRepositoryError, WorkspaceNotFoundError } from '../workspace/errors'
+import {
+  AdrNotFoundError,
+  InvalidAdrDirectoryError,
+  NotAGitRepositoryError,
+  WorkspaceNotFoundError,
+} from '../workspace/errors'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
 
@@ -21,6 +27,7 @@ export interface MainRpcDependencies {
   githubSyncScheduler?: Pick<GithubSyncScheduler, 'setActiveWorkspace'> | undefined
   aelVersion?: (() => Promise<string>) | undefined
   aelSpecService?: AelSpecService | undefined
+  adrService?: AdrService | undefined
   pickFolder: () => Promise<string | null>
 }
 
@@ -134,6 +141,84 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
         dependencies.githubSyncScheduler.setActiveWorkspace(input.id)
         return { id: input.id }
+      }),
+    },
+    adr: {
+      directory: os.adr.directory.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.directory(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      setDirectory: os.adr.setDirectory.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.setDirectory(input.id, input.directory)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof InvalidAdrDirectoryError) {
+            throw errors.INVALID_ADR_DIRECTORY({
+              message: 'The ADR directory must be inside the workspace',
+              data: { reason: error.reason },
+            })
+          }
+          throw error
+        }
+      }),
+      list: os.adr.list.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.list(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      detail: os.adr.detail.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.detail(input.id, input.adrId)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof AdrNotFoundError) {
+            throw errors.ADR_NOT_FOUND({
+              message: 'ADR not found',
+              data: { workspaceId: error.workspaceId, adrId: error.adrId },
+            })
+          }
+          throw error
+        }
       }),
     },
     ael: {

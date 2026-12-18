@@ -1,6 +1,15 @@
 import { type ContractRouterClient, eventIterator, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
 import {
+  adrDetailInputSchema,
+  adrDetailSchema,
+  adrDirectoryInfoSchema,
+  adrListOutputSchema,
+  adrParseDocumentsInputSchema,
+  adrParseDocumentsOutputSchema,
+  setAdrDirectoryInputSchema,
+} from '../schemas/adr'
+import {
   aelLoadSpecInputSchema,
   aelSpecLoadResultSchema,
   aelSpecViewSchema,
@@ -16,8 +25,10 @@ import {
   setActiveWorkspaceOutputSchema,
 } from '../schemas/github'
 import {
+  adrNotFoundErrorDataSchema,
   appVersionOutputSchema,
   emptyInputSchema,
+  invalidAdrDirectoryErrorDataSchema,
   notAGitRepositoryErrorDataSchema,
   workerPingOutputSchema,
   workerUnavailableErrorDataSchema,
@@ -49,6 +60,14 @@ const base = oc.errors({
   [RPC_ERROR_CODES.WORKSPACE_NOT_FOUND]: {
     message: 'The specified workspace was not found',
     data: workspaceNotFoundErrorDataSchema,
+  },
+  [RPC_ERROR_CODES.INVALID_ADR_DIRECTORY]: {
+    message: 'The ADR directory must be inside the workspace',
+    data: invalidAdrDirectoryErrorDataSchema,
+  },
+  [RPC_ERROR_CODES.ADR_NOT_FOUND]: {
+    message: 'The specified ADR was not found',
+    data: adrNotFoundErrorDataSchema,
   },
 })
 
@@ -93,6 +112,12 @@ export const appContract = {
     spec: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
     refresh: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
   },
+  adr: {
+    directory: base.input(workspaceIdInputSchema).output(adrDirectoryInfoSchema),
+    setDirectory: base.input(setAdrDirectoryInputSchema).output(adrDirectoryInfoSchema),
+    list: base.input(workspaceIdInputSchema).output(adrListOutputSchema),
+    detail: base.input(adrDetailInputSchema).output(adrDetailSchema),
+  },
 } as const
 
 export const workerContract = {
@@ -102,6 +127,9 @@ export const workerContract = {
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
     loadSpec: base.input(aelLoadSpecInputSchema).output(aelSpecLoadResultSchema),
+  },
+  adr: {
+    parseDocuments: base.input(adrParseDocumentsInputSchema).output(adrParseDocumentsOutputSchema),
   },
   watcher: {
     watch: base.input(workerWatchInputSchema).output(eventIterator(workerWatchEventSchema)),
