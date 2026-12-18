@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  AEL_VERSION: 0.3.0
+
 jobs:
   stage-1:
     name: Stage 1 (static checks & unit tests)
@@ -25,6 +28,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Install pinned AEL CLI
+        run: |
+          curl -fsSL https://ael.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - run: ael check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run steiger

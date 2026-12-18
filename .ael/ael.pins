@@ -1,0 +1,11 @@
+{
+  "entities": {
+    "invariant.sandboxed_renderer_window": {
+      "verifier_files": {
+        "src/main/app/window-config.test.ts": {
+          "content_hash": "29d1a9f6ea37bd654e2122b8a7f6f52f01efbd1b39221272888baa56b1941a20"
+        }
+      }
+    }
+  }
+}
