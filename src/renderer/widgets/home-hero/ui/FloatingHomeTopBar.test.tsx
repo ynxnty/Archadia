@@ -1,19 +1,42 @@
 // @vitest-environment jsdom
+import type { GithubAuthStatus } from '@shared-contracts/domain'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Theme, UIEnvProvider } from '@/shared/config'
 import { FloatingHomeTopBar } from './FloatingHomeTopBar'
 
+const unauthenticatedStatus: GithubAuthStatus = {
+  authenticated: false,
+  method: 'unauthenticated',
+  keyringAvailable: true,
+  pat: { configured: false, storage: null },
+  ghCli: { available: true, authenticated: false },
+}
+
 function renderTopBar(options: {
   version?: string
   theme?: Theme
   motionEnabled?: boolean
+  authStatus?: GithubAuthStatus
+  onOpenAuth?: () => void
   onCheckForUpdates?: () => void
 }) {
-  const { version = '1.2.3', theme = 'light', motionEnabled = true, onCheckForUpdates } = options
+  const {
+    version = '1.2.3',
+    theme = 'light',
+    motionEnabled = true,
+    authStatus,
+    onOpenAuth,
+    onCheckForUpdates,
+  } = options
   return render(
     <UIEnvProvider initialSettings={{ theme, motionEnabled }}>
-      <FloatingHomeTopBar version={version} onCheckForUpdates={onCheckForUpdates} />
+      <FloatingHomeTopBar
+        version={version}
+        authStatus={authStatus}
+        onOpenAuth={onOpenAuth}
+        onCheckForUpdates={onCheckForUpdates}
+      />
     </UIEnvProvider>,
   )
 }
@@ -59,6 +82,16 @@ describe('FloatingHomeTopBar', () => {
     fireEvent.click(themeButton)
 
     expect(screen.getByRole('button', { name: /Dark/ })).toBeTruthy()
+  })
+
+  it('shows the auth chip for the current method and invokes the auth callback', () => {
+    const onOpenAuth = vi.fn()
+    renderTopBar({ authStatus: unauthenticatedStatus, onOpenAuth })
+
+    const authButton = screen.getByRole('button', { name: 'GitHub Authentication settings' })
+    expect(authButton.textContent).toContain('Unauthenticated')
+    fireEvent.click(authButton)
+    expect(onOpenAuth).toHaveBeenCalledTimes(1)
   })
 
   it('omits animation classes when motion is disabled', () => {

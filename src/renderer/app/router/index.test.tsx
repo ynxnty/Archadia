@@ -16,6 +16,20 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    auth: {
+      status: {
+        queryOptions: () => ({
+          queryKey: ['auth', 'status'],
+          queryFn: async () => ({
+            authenticated: false,
+            method: 'unauthenticated' as const,
+            keyringAvailable: true,
+            pat: { configured: false, storage: null },
+            ghCli: { available: true, authenticated: false },
+          }),
+        }),
+      },
+    },
     workspace: {
       list: {
         queryOptions: () => ({
@@ -26,6 +40,14 @@ vi.mock('@/shared/api', () => ({
     },
   },
   rpcClient: {
+    auth: {
+      setPat: async () => {
+        throw new Error('not mocked')
+      },
+      removePat: async () => {
+        throw new Error('not mocked')
+      },
+    },
     workspace: {
       register: async () => {
         throw new Error('not mocked')
@@ -82,6 +104,24 @@ describe('app router', () => {
 
   it('renders the github auth route', async () => {
     renderRoute('/github-auth')
+    expect(await screen.findByRole('heading', { name: 'GitHub Authentication' })).toBeTruthy()
+  })
+
+  it('navigates from the unauthenticated workspace notice to the github auth page', async () => {
+    renderRoute('/workspaces/archadia')
+    const notice = await screen.findByRole('heading', { name: 'GitHub に未認証です' })
+    expect(notice).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub 認証画面を開く' }))
+    expect(await screen.findByRole('heading', { name: 'GitHub Authentication' })).toBeTruthy()
+  })
+
+  it('navigates to the github auth page from the home top bar', async () => {
+    renderRoute('/')
+    const authButton = await screen.findByRole('button', {
+      name: 'GitHub Authentication settings',
+    })
+    fireEvent.click(authButton)
     expect(await screen.findByRole('heading', { name: 'GitHub Authentication' })).toBeTruthy()
   })
 

@@ -18,12 +18,14 @@ import { HomeEmptyState } from './HomeEmptyState'
 export interface HomePageProps {
   onRegisterWorkspace?: (() => void) | undefined
   onOpenWorkspace?: ((workspace: Workspace) => void) | undefined
+  onOpenAuth?: (() => void) | undefined
 }
 
-export function HomePage({ onRegisterWorkspace, onOpenWorkspace }: HomePageProps = {}) {
+export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: HomePageProps = {}) {
   const { isDark, motionEnabled, toggleMotion, triggerToast } = useUIEnv()
   const queryClient = useQueryClient()
   const versionQuery = useQuery(orpc.app.version.queryOptions())
+  const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
 
   const [registerOpen, setRegisterOpen] = useState(false)
@@ -126,7 +128,11 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace }: HomePageProps
       <AmbientMeshBackdrop />
 
       <div className="absolute top-4 right-5 z-30 flex items-center">
-        <FloatingHomeTopBar version={versionQuery.data} />
+        <FloatingHomeTopBar
+          version={versionQuery.data}
+          authStatus={authStatusQuery.data}
+          onOpenAuth={onOpenAuth}
+        />
       </div>
 
       <div className="relative z-10 flex-1 overflow-y-auto flex flex-col justify-between px-6 sm:px-10 pt-16 pb-6">

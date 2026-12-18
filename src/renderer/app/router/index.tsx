@@ -37,8 +37,11 @@ function HomeRoute() {
     },
     [navigate],
   )
+  const openAuth = useCallback(() => {
+    void navigate({ to: routes.githubAuth })
+  }, [navigate])
 
-  return <HomePage onOpenWorkspace={openWorkspace} />
+  return <HomePage onOpenWorkspace={openWorkspace} onOpenAuth={openAuth} />
 }
 
 const homeRoute = createRoute({
