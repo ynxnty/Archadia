@@ -1,24 +1,56 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
 import { createORPCClient, isDefinedError, ORPCError } from '@orpc/client'
 import { RPCLink } from '@orpc/client/message-port'
 import { type ContractRouterClient, oc } from '@orpc/contract'
 import { type AnyRouter, implement } from '@orpc/server'
 import type { AppRpcClient } from '@shared-contracts/rpc'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createInMemoryDatabase } from '../db/database'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { createWorkspaceRepository } from '../db/repositories/workspaces'
+import { createWorkspaceService } from '../workspace/service'
 import { createMainRpcHandler } from './handler'
 import { createMainRouter } from './router'
 
-function createTestRouter(getVersion: () => string) {
+const tempDirectories: string[] = []
+
+afterEach(() => {
+  for (const directory of tempDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+function createGitRepository(origin?: string): string {
+  const directory = mkdtempSync(join(tmpdir(), 'archadia-rpc-workspace-'))
+  tempDirectories.push(directory)
+  execFileSync('git', ['init', '-q', directory])
+  if (origin) {
+    execFileSync('git', ['-C', directory, 'remote', 'add', 'origin', origin])
+  }
+  return realpathSync(directory)
+}
+
+function createTestRouter(
+  getVersion: () => string,
+  pickFolder: () => Promise<string | null> = async () => null,
+) {
   const database = createInMemoryDatabase()
+  const workspaceService = createWorkspaceService({
+    repository: createWorkspaceRepository(database.db),
+  })
 
   return {
     router: createMainRouter({
       getVersion,
       appearanceSettings: createAppearanceSettingsRepository(database.db),
+      workspaceService,
+      pickFolder,
     }),
     close: () => database.close(),
   }
@@ -171,6 +203,123 @@ describe('app RPC over MessagePort', () => {
       expect(data.reason).toContain('[redacted-path]')
     } finally {
       connection.close()
+    }
+  })
+
+  it('registers, lists, and removes workspaces through workspace procedures', async () => {
+    const root = createGitRepository('https://github.com/acme/archadia.git')
+    const subdirectory = join(root, 'packages', 'core')
+    mkdirSync(subdirectory, { recursive: true })
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      const registered = await connection.client.workspace.register({ path: subdirectory })
+      expect(registered).toMatchObject({
+        normalized: true,
+        alreadyRegistered: false,
+        workspace: {
+          localPath: root,
+          name: 'archadia',
+          owner: 'acme',
+          issueIntegrationEnabled: true,
+        },
+      })
+
+      const duplicate = await connection.client.workspace.register({ path: root })
+      expect(duplicate).toMatchObject({
+        normalized: false,
+        alreadyRegistered: true,
+        workspace: { id: registered.workspace.id },
+      })
+
+      await expect(connection.client.workspace.list()).resolves.toEqual([duplicate.workspace])
+
+      await expect(
+        connection.client.workspace.remove({ id: registered.workspace.id }),
+      ).resolves.toEqual({ removed: true })
+      await expect(connection.client.workspace.list()).resolves.toEqual([])
+      await expect(
+        connection.client.workspace.remove({ id: registered.workspace.id }),
+      ).resolves.toEqual({ removed: false })
+    } finally {
+      connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('returns a typed NOT_A_GIT_REPOSITORY error for non-repository directories', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'archadia-rpc-not-git-'))
+    tempDirectories.push(directory)
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      const error = await connection.client.workspace
+        .register({ path: directory })
+        .catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(ORPCError)
+      expect(isDefinedError(error)).toBe(true)
+      expect(error).toMatchObject({
+        code: 'NOT_A_GIT_REPOSITORY',
+        data: { reason: 'not-a-git-repository' },
+      })
+      expect((error as Error).message).not.toContain(directory)
+    } finally {
+      connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('validates workspace input at the procedure boundary', async () => {
+    const testRouter = createTestRouter(() => '1.0.0')
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      await expect(connection.client.workspace.register({ path: '   ' })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'Input validation failed',
+      })
+      await expect(connection.client.workspace.remove({ id: '' })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'Input validation failed',
+      })
+    } finally {
+      connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('returns the selected folder from dialog.pickFolder', async () => {
+    const testRouter = createTestRouter(
+      () => '1.0.0',
+      async () => '/Users/alice/dev/archadia',
+    )
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      await expect(connection.client.dialog.pickFolder()).resolves.toEqual({
+        path: '/Users/alice/dev/archadia',
+      })
+    } finally {
+      connection.close()
+      testRouter.close()
+    }
+  })
+
+  it('returns null from dialog.pickFolder when the dialog is canceled', async () => {
+    const testRouter = createTestRouter(
+      () => '1.0.0',
+      async () => null,
+    )
+    const connection = connect<AppRpcClient>(testRouter.router)
+
+    try {
+      await expect(connection.client.dialog.pickFolder()).resolves.toEqual({ path: null })
+    } finally {
+      connection.close()
+      testRouter.close()
     }
   })
 

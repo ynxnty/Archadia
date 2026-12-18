@@ -1,10 +1,14 @@
 import { implement } from '@orpc/server'
 import { appContract } from '@shared-contracts/rpc'
 import type { AppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { NotAGitRepositoryError } from '../workspace/errors'
+import type { WorkspaceService } from '../workspace/service'
 
 export interface MainRpcDependencies {
   getVersion: () => string
   appearanceSettings: AppearanceSettingsRepository
+  workspaceService: WorkspaceService
+  pickFolder: () => Promise<string | null>
 }
 
 export function createMainRouter(dependencies: MainRpcDependencies) {
@@ -19,6 +23,30 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
           dependencies.appearanceSettings.set(input),
         ),
       },
+    },
+    workspace: {
+      register: os.workspace.register.handler(async ({ input, errors }) => {
+        try {
+          return await dependencies.workspaceService.register(input.path)
+        } catch (error) {
+          if (error instanceof NotAGitRepositoryError) {
+            throw errors.NOT_A_GIT_REPOSITORY({
+              message: 'The specified path is not a Git repository',
+              data: { reason: error.reason },
+            })
+          }
+          throw error
+        }
+      }),
+      list: os.workspace.list.handler(() => dependencies.workspaceService.list()),
+      remove: os.workspace.remove.handler(({ input }) => ({
+        removed: dependencies.workspaceService.remove(input.id),
+      })),
+    },
+    dialog: {
+      pickFolder: os.dialog.pickFolder.handler(async () => ({
+        path: await dependencies.pickFolder(),
+      })),
     },
   })
 }

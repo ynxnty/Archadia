@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NOT_A_GIT_REPOSITORY_REASONS } from '../domain/workspace'
 
 export const emptyInputSchema = z.strictObject({}).optional()
 
@@ -10,4 +11,8 @@ export const workerPingOutputSchema = z.strictObject({
 
 export const workerUnavailableErrorDataSchema = z.strictObject({
   reason: z.string().min(1).max(200),
+})
+
+export const notAGitRepositoryErrorDataSchema = z.strictObject({
+  reason: z.enum(NOT_A_GIT_REPOSITORY_REASONS),
 })

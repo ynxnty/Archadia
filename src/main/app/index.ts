@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
+import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createMainRpcHandler } from '../rpc/handler'
 import { attachRendererRpc } from '../rpc/renderer-adapter'
 import { createMainRouter } from '../rpc/router'
+import { createWorkspaceService } from '../workspace/service'
 import { applyContentSecurityPolicy } from './csp'
 import { attachNavigationPolicy } from './navigation'
 import { startUtilityWorker, type UtilityWorkerConnection } from './utility-worker'
@@ -51,10 +53,24 @@ app.whenReady().then(() => {
   applyContentSecurityPolicy(session.defaultSession, { devServerUrl: rendererUrl })
 
   const appearanceSettings = createAppearanceSettingsRepository(databaseConnection.db)
+  const workspaceService = createWorkspaceService({
+    repository: createWorkspaceRepository(databaseConnection.db),
+  })
   const rpcHandler = createMainRpcHandler(
     createMainRouter({
       getVersion: () => app.getVersion(),
       appearanceSettings,
+      workspaceService,
+      pickFolder: async () => {
+        const focusedWindow = BrowserWindow.getFocusedWindow()
+        const result = focusedWindow
+          ? await dialog.showOpenDialog(focusedWindow, { properties: ['openDirectory'] })
+          : await dialog.showOpenDialog({ properties: ['openDirectory'] })
+        if (result.canceled) {
+          return null
+        }
+        return result.filePaths[0] ?? null
+      },
     }),
   )
   attachRendererRpc(rpcHandler)

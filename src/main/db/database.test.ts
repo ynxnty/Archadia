@@ -37,7 +37,7 @@ describe('SQLite database', () => {
       const migrations = connection.sqlite
         .prepare('SELECT count(*) AS count FROM __drizzle_migrations')
         .get() as { count: number }
-      expect(migrations.count).toBe(1)
+      expect(migrations.count).toBe(2)
     } finally {
       connection.close()
     }
@@ -72,7 +72,7 @@ describe('SQLite database', () => {
       const migrations = second.sqlite
         .prepare('SELECT count(*) AS count FROM __drizzle_migrations')
         .get() as { count: number }
-      expect(migrations.count).toBe(1)
+      expect(migrations.count).toBe(2)
     } finally {
       second.close()
     }
