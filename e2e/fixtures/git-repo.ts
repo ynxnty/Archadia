@@ -65,7 +65,7 @@ export function createGitFixture(options: CreateGitFixtureOptions = {}): GitFixt
         GIT_TERMINAL_PROMPT: '0',
         LC_ALL: 'C',
       },
-    })
+    }).replace(/\r\n/g, '\n')
 
   try {
     git(['init', '-b', branch])

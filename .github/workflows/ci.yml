@@ -27,7 +27,9 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # better-sqlite3 ships prebuilt binaries; skip implicit node-gyp rebuilds on Windows.
+      - run: npm ci --ignore-scripts
+      - run: npm run postinstall
 
       - name: Install pinned AEL CLI
         run: |
@@ -55,7 +57,9 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # better-sqlite3 ships prebuilt binaries; skip implicit node-gyp rebuilds on Windows.
+      - run: npm ci --ignore-scripts
+      - run: npm run postinstall
 
       - run: npm run build
 
