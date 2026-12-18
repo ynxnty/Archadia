@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launchArchadia, stubOpenDialog } from './fixtures'
 
@@ -25,8 +26,8 @@ test('stubs native open dialogs in the Main process', async () => {
   const archadia = await launchArchadia()
 
   try {
-    const firstPath = `${archadia.userDataDir}/first`
-    const secondPath = `${archadia.userDataDir}/second`
+    const firstPath = join(archadia.userDataDir, 'first')
+    const secondPath = join(archadia.userDataDir, 'second')
 
     await stubOpenDialog(archadia.application, [
       { filePaths: [firstPath] },
