@@ -19,3 +19,24 @@ export class WorkspaceNotFoundError extends Error {
     this.workspaceId = workspaceId
   }
 }
+
+export class InvalidAdrDirectoryError extends Error {
+  readonly reason = 'outside-workspace' as const
+
+  constructor() {
+    super('The ADR directory must be inside the workspace')
+    this.name = 'InvalidAdrDirectoryError'
+  }
+}
+
+export class AdrNotFoundError extends Error {
+  readonly workspaceId: string
+  readonly adrId: string
+
+  constructor(workspaceId: string, adrId: string) {
+    super(`ADR not found: ${adrId}`)
+    this.name = 'AdrNotFoundError'
+    this.workspaceId = workspaceId
+    this.adrId = adrId
+  }
+}

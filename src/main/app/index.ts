@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
+import { createAdrSettingsRepository } from '../db/repositories/adr-settings'
 import { createAelSpecRepository } from '../db/repositories/ael-spec'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
@@ -17,6 +18,7 @@ import { createAuthService } from '../security/auth/service'
 import { probeGhCli } from '../security/gh-cli/token'
 import { createElectronSafeStorage } from '../security/keychain/electron-safe-storage'
 import { createPatStore } from '../security/keychain/pat-store'
+import { createAdrService } from '../workspace/adr-service'
 import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
@@ -77,6 +79,16 @@ app.whenReady().then(() => {
     repository: createWorkspaceRepository(databaseConnection.db),
   })
   workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
+  const adrService = createAdrService({
+    findWorkspace: (id) => workspaceService.get(id),
+    settings: createAdrSettingsRepository(databaseConnection.db),
+    parseDocuments: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.adr.parseDocuments({ documents: [...input.documents] })
+    },
+  })
   const aelSpecService = createAelSpecService({
     repository: createAelSpecRepository(databaseConnection.db),
     findWorkspace: (id) => workspaceService.get(id),
@@ -141,6 +153,7 @@ app.whenReady().then(() => {
         return workerConnection.client.ael.version()
       },
       aelSpecService,
+      adrService,
       pickFolder: async () => {
         const focusedWindow = BrowserWindow.getFocusedWindow()
         const result = focusedWindow

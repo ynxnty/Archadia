@@ -1,14 +1,8 @@
 import { readdir, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { WatchEventKind } from '@shared-contracts/domain'
+import { ADR_DIRECTORY_CANDIDATES, type WatchEventKind } from '@shared-contracts/domain'
 
-export const ADR_DIRECTORY_CANDIDATES = [
-  'docs/adr',
-  'docs/adrs',
-  'docs/decisions',
-  'docs/architecture/decisions',
-  'adr',
-] as const
+export { ADR_DIRECTORY_CANDIDATES }
 
 function toPosixPath(value: string): string {
   return value.split(sep).join('/').replace(/^\.\//, '').replace(/\/+$/, '')
