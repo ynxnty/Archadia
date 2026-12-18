@@ -17,6 +17,7 @@ export default defineConfig({
       rolldownOptions: {
         input: {
           index: resolve(__dirname, 'src/main/app/index.ts'),
+          worker: resolve(__dirname, 'src/worker/runtime/index.ts'),
         },
       },
     },

@@ -1,7 +1,15 @@
+import { useQuery } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { orpc } from '@/shared/api'
 import { AppProviders } from './providers'
 import './styles/tokens.css'
+
+function AppShell() {
+  const versionQuery = useQuery(orpc.app.version.queryOptions())
+
+  return <main data-app-version={versionQuery.data ?? 'unknown'} />
+}
 
 const container = document.getElementById('root')
 
@@ -12,7 +20,7 @@ if (!container) {
 createRoot(container).render(
   <StrictMode>
     <AppProviders>
-      <main />
+      <AppShell />
     </AppProviders>
   </StrictMode>,
 )
