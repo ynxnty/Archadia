@@ -19,6 +19,7 @@ import {
 } from '../workspace/errors'
 import type { GraphLayoutService } from '../workspace/graph-layout-service'
 import type { ImpactService } from '../workspace/impact-service'
+import type { SearchService } from '../workspace/search-service'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
 
@@ -36,6 +37,7 @@ export interface MainRpcDependencies {
   aelStatusService?: AelStatusService | undefined
   graphLayoutService?: GraphLayoutService | undefined
   impactService?: ImpactService | undefined
+  searchService?: SearchService | undefined
   adrService?: AdrService | undefined
   externalLinkOpener?: ExternalLinkOpener | undefined
   pickFolder: () => Promise<string | null>
@@ -364,6 +366,24 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
         try {
           return await dependencies.adrService.adrsForComponent(input.id, input.componentId)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+    },
+    search: {
+      query: os.search.query.handler(async ({ input, errors }) => {
+        if (!dependencies.searchService) {
+          throw new Error('Search service is not configured')
+        }
+        try {
+          return await dependencies.searchService.query(input.id, input.query, input.limit)
         } catch (error) {
           if (error instanceof WorkspaceNotFoundError) {
             throw errors.WORKSPACE_NOT_FOUND({

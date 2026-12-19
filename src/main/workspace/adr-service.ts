@@ -16,6 +16,7 @@ import {
   type Workspace,
 } from '@shared-contracts/domain'
 import type { AdrSettingsRepository } from '../db/repositories/adr-settings'
+import type { SearchRepository } from '../db/repositories/search'
 import { AdrNotFoundError, InvalidAdrDirectoryError, WorkspaceNotFoundError } from './errors'
 
 export interface AdrDocumentPayload {
@@ -39,6 +40,7 @@ export interface AdrServiceDependencies {
     readonly documents: readonly AdrDocumentPayload[]
   }) => Promise<readonly AdrParsedDocument[]>
   getAelComponents?: (workspaceId: string) => Promise<readonly AelComponent[] | null>
+  searchIndex?: Pick<SearchRepository, 'indexAdrs'>
 }
 
 const ADR_FILE_PATTERN = /^(\d{4})-.*\.md$/
@@ -215,6 +217,15 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
         left.summary.id.localeCompare(right.summary.id)
       )
     })
+    dependencies.searchIndex?.indexAdrs(
+      workspace.id,
+      loaded.map((entry) => ({
+        id: entry.summary.id,
+        title: entry.summary.title,
+        subtitle: entry.summary.filePath,
+        body: entry.content,
+      })),
+    )
     return loaded
   }
 

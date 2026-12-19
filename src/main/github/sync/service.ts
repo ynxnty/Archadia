@@ -12,6 +12,7 @@ import type {
   GithubSyncCacheRepository,
   GithubSyncResource,
 } from '../../db/repositories/github-cache'
+import type { SearchRepository } from '../../db/repositories/search'
 import type { GithubClientResult, GithubRestClient } from '../client/rest-client'
 import { GithubRequestError, GithubWorkspaceNotFoundError } from '../errors'
 import { mapRawIssueDetail, mapRawIssues, mapRawPullRequests } from './map'
@@ -30,6 +31,7 @@ export interface GithubSyncServiceDependencies {
   restClient: GithubRestClient
   findWorkspace: (workspaceId: string) => Workspace | undefined
   listWorkspaces: () => Workspace[]
+  searchIndex?: Pick<SearchRepository, 'indexIssues' | 'indexPullRequests'>
   now?: (() => Date) | undefined
 }
 
@@ -126,6 +128,7 @@ export function createGithubSyncService(
         if (result.kind === 'ok') {
           const mapped = mapRawIssues(result.data, currentTime)
           cache.applyIssuesSync(target.id, mapped, result.etag, attemptedAt)
+          dependencies.searchIndex?.indexIssues(target.id, mapped)
           fetchedAny = true
           continue
         }
@@ -145,6 +148,7 @@ export function createGithubSyncService(
       if (result.kind === 'ok') {
         const mapped = mapRawPullRequests(result.data, currentTime)
         cache.applyPullRequestsSync(target.id, mapped, result.etag, attemptedAt)
+        dependencies.searchIndex?.indexPullRequests(target.id, mapped)
         fetchedAny = true
         continue
       }
