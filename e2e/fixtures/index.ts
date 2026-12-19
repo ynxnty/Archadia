@@ -1,5 +1,10 @@
 export { type LaunchArchadiaOptions, launchArchadia, type RunningArchadia } from './app'
-export { type StubDialogResult, stubOpenDialog } from './dialogs'
+export {
+  getOpenedExternalUrls,
+  type StubDialogResult,
+  stubOpenDialog,
+  stubOpenExternal,
+} from './dialogs'
 export {
   type CreateGitFixtureOptions,
   createGitFixture,

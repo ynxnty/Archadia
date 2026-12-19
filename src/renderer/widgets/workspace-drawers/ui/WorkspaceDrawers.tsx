@@ -8,11 +8,14 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
+import { useState } from 'react'
 import { IssueCard } from '@/entities/issue'
 import { PrListItem } from '@/entities/pull-request'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
+import { IssueDetailModal } from './IssueDetailModal'
+import { PrDetailModal } from './PrDetailModal'
 
 export type WorkspaceDrawerKind = 'prs' | 'adrs' | 'issues'
 
@@ -36,6 +39,8 @@ export function WorkspaceDrawers({
 }: WorkspaceDrawersProps) {
   const { isDark, triggerToast } = useUIEnv()
   const queryClient = useQueryClient()
+  const [selectedPrNumber, setSelectedPrNumber] = useState<number | null>(null)
+  const [selectedIssueNumber, setSelectedIssueNumber] = useState<number | null>(null)
   const adrListQuery = useQuery(orpc.adr.list.queryOptions({ input: { id: workspaceId } }))
   const githubQuery = useQuery(orpc.github.list.queryOptions({ input: { id: workspaceId } }))
   const adrs = adrListQuery.data?.adrs ?? []
@@ -43,6 +48,8 @@ export function WorkspaceDrawers({
   const issues = githubQuery.data?.issues ?? []
   const offline = githubQuery.data?.offline ?? false
   const rateLimited = githubQuery.data?.rateLimited ?? false
+  const selectedPr = pullRequests.find((pr) => pr.number === selectedPrNumber) ?? null
+  const selectedIssue = issues.find((issue) => issue.number === selectedIssueNumber) ?? null
 
   const syncMutation = useMutation({
     mutationFn: () => rpcClient.github.sync({ id: workspaceId }),
@@ -237,7 +244,11 @@ export function WorkspaceDrawers({
                   </div>
                 )}
                 {pullRequests.map((pr) => (
-                  <PrListItem key={pr.number} pr={pr} />
+                  <PrListItem
+                    key={pr.number}
+                    pr={pr}
+                    onOpen={(item) => setSelectedPrNumber(item.number)}
+                  />
                 ))}
               </>
             )}
@@ -259,7 +270,11 @@ export function WorkspaceDrawers({
                   </div>
                 )}
                 {issues.map((issue) => (
-                  <IssueCard key={issue.number} issue={issue} />
+                  <IssueCard
+                    key={issue.number}
+                    issue={issue}
+                    onOpen={(item) => setSelectedIssueNumber(item.number)}
+                  />
                 ))}
               </>
             )}
@@ -316,6 +331,17 @@ export function WorkspaceDrawers({
           )
         })}
       </div>
+
+      <PrDetailModal
+        workspaceId={workspaceId}
+        pr={selectedPr}
+        onClose={() => setSelectedPrNumber(null)}
+      />
+      <IssueDetailModal
+        workspaceId={workspaceId}
+        issue={selectedIssue}
+        onClose={() => setSelectedIssueNumber(null)}
+      />
     </>
   )
 }
