@@ -17,6 +17,7 @@ import {
   NotAGitRepositoryError,
   WorkspaceNotFoundError,
 } from '../workspace/errors'
+import type { GraphLayoutService } from '../workspace/graph-layout-service'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
 
@@ -32,6 +33,7 @@ export interface MainRpcDependencies {
   aelVersion?: (() => Promise<string>) | undefined
   aelSpecService?: AelSpecService | undefined
   aelStatusService?: AelStatusService | undefined
+  graphLayoutService?: GraphLayoutService | undefined
   adrService?: AdrService | undefined
   externalLinkOpener?: ExternalLinkOpener | undefined
   pickFolder: () => Promise<string | null>
@@ -291,6 +293,24 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
             throw errors.ADR_NOT_FOUND({
               message: 'ADR not found',
               data: { workspaceId: error.workspaceId, adrId: error.adrId },
+            })
+          }
+          throw error
+        }
+      }),
+    },
+    graph: {
+      layout: os.graph.layout.handler(async ({ input, errors }) => {
+        if (!dependencies.graphLayoutService) {
+          throw new Error('Graph layout service is not configured')
+        }
+        try {
+          return await dependencies.graphLayoutService.layout(input.id, input.mode)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
             })
           }
           throw error
