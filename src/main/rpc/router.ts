@@ -19,6 +19,7 @@ import {
 } from '../workspace/errors'
 import type { GraphLayoutService } from '../workspace/graph-layout-service'
 import type { ImpactService } from '../workspace/impact-service'
+import type { LinkService } from '../workspace/link-service'
 import type { SearchService } from '../workspace/search-service'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
@@ -37,6 +38,7 @@ export interface MainRpcDependencies {
   aelStatusService?: AelStatusService | undefined
   graphLayoutService?: GraphLayoutService | undefined
   impactService?: ImpactService | undefined
+  linkService?: LinkService | undefined
   searchService?: SearchService | undefined
   adrService?: AdrService | undefined
   externalLinkOpener?: ExternalLinkOpener | undefined
@@ -372,6 +374,34 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
             throw errors.WORKSPACE_NOT_FOUND({
               message: 'Workspace not found',
               data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+    },
+    links: {
+      resolve: os.links.resolve.handler(async ({ input, errors }) => {
+        if (!dependencies.linkService) {
+          throw new Error('Link service is not configured')
+        }
+        try {
+          return await dependencies.linkService.resolve(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof GithubRequestError) {
+            throw errors.GITHUB_REQUEST_FAILED({
+              message: error.message,
+              data: {
+                kind: error.kind,
+                status: error.status,
+                retryAt: error.retryAt,
+              },
             })
           }
           throw error

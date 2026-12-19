@@ -304,6 +304,11 @@ describe('search indexing integration', () => {
         data: { files: [], exceedsFileLimit: false },
         etag: null,
       }),
+      fetchClosingIssuesReferences: async () => ({
+        kind: 'ok' as const,
+        data: [],
+        etag: null,
+      }),
     }
     const githubSyncService = createGithubSyncService({
       cache: createGithubSyncCacheRepository(database.db),

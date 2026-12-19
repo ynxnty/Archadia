@@ -55,6 +55,34 @@ const rawIssuesSchema = z.array(rawIssueSchema)
 const rawPullRequestsSchema = z.array(rawPullRequestSchema)
 const rawPullFilesSchema = z.array(rawPullFileSchema)
 
+const rawClosingIssuesResponseSchema = z.object({
+  data: z.object({
+    repository: z
+      .object({
+        pullRequest: z
+          .object({
+            closingIssuesReferences: z.object({
+              nodes: z.array(z.object({ number: z.number().int().positive() })),
+            }),
+          })
+          .nullable(),
+      })
+      .nullable(),
+  }),
+})
+
+export const CLOSING_ISSUES_REFERENCES_QUERY = `query ClosingIssuesReferences($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 100) {
+        nodes {
+          number
+        }
+      }
+    }
+  }
+}`
+
 export type RawGithubIssue = z.infer<typeof rawIssueSchema>
 export type RawGithubPullRequest = z.infer<typeof rawPullRequestSchema>
 export type RawGithubPullFile = z.infer<typeof rawPullFileSchema>
@@ -98,6 +126,9 @@ export interface GithubRestClient {
   fetchPullRequestFiles: (
     input: GithubPullRequestFilesRequest,
   ) => Promise<GithubClientResult<GithubPullRequestFilesData>>
+  fetchClosingIssuesReferences: (
+    input: GithubPullRequestFilesRequest,
+  ) => Promise<GithubClientResult<number[]>>
 }
 
 export interface GithubRestClientDependencies {
@@ -265,6 +296,59 @@ export function createGithubRestClient(
     }
   }
 
+  const graphqlRequest = async <T>(
+    query: string,
+    variables: Record<string, unknown>,
+    schema: z.ZodType<T>,
+  ): Promise<GithubClientResult<T>> => {
+    let token: string | null = null
+    try {
+      token = (await dependencies.getAccessToken?.()) ?? null
+    } catch {
+      token = null
+    }
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'Archadia',
+    }
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+    let response: Response
+    try {
+      response = await fetchImpl(`${baseUrl}/graphql`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
+      })
+    } catch {
+      return { kind: 'offline' }
+    }
+    const bodyText = await response.text().catch(() => '')
+    if (!response.ok) {
+      return {
+        kind: 'error',
+        status: response.status,
+        message: `GitHub GraphQL request failed with ${response.status}`,
+      }
+    }
+    try {
+      const parsedJson = JSON.parse(bodyText) as { errors?: unknown }
+      if (Array.isArray(parsedJson.errors) && parsedJson.errors.length > 0) {
+        return { kind: 'error', status: response.status, message: 'GitHub GraphQL returned errors' }
+      }
+      return { kind: 'ok', data: schema.parse(parsedJson), etag: null }
+    } catch {
+      return {
+        kind: 'error',
+        status: response.status,
+        message: 'GitHub GraphQL response was malformed',
+      }
+    }
+  }
+
   return {
     fetchIssues: ({ owner, repo, etag }) =>
       request(
@@ -327,6 +411,22 @@ export function createGithubRestClient(
         }
       }
       return probe
+    },
+    fetchClosingIssuesReferences: async ({ owner, repo, pullNumber }) => {
+      const result = await graphqlRequest(
+        CLOSING_ISSUES_REFERENCES_QUERY,
+        { owner, repo, number: pullNumber },
+        rawClosingIssuesResponseSchema,
+      )
+      if (result.kind !== 'ok') {
+        return result
+      }
+      const nodes = result.data.data.repository?.pullRequest?.closingIssuesReferences.nodes ?? []
+      return {
+        kind: 'ok',
+        data: [...new Set(nodes.map((node) => node.number))].sort((left, right) => left - right),
+        etag: null,
+      }
     },
   }
 }

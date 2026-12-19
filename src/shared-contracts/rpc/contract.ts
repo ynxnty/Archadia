@@ -47,6 +47,7 @@ import {
   pullRequestImpactResultSchema,
   workerImpactEvaluateInputSchema,
 } from '../schemas/impact'
+import { workspaceLinksResultSchema } from '../schemas/links'
 import {
   adrNotFoundErrorDataSchema,
   appVersionOutputSchema,
@@ -167,6 +168,9 @@ export const appContract = {
   componentLinks: {
     adrComponents: base.input(adrComponentsInputSchema).output(adrComponentsOutputSchema),
     componentAdrs: base.input(componentAdrsInputSchema).output(componentAdrsOutputSchema),
+  },
+  links: {
+    resolve: base.input(workspaceIdInputSchema).output(workspaceLinksResultSchema),
   },
   search: {
     query: base.input(searchQueryInputSchema).output(searchQueryResultSchema),
