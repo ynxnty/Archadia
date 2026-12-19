@@ -62,7 +62,7 @@ export interface GitFixture {
 }
 
 export function createGitFixture(options: CreateGitFixtureOptions = {}): GitFixture {
-  const fixturePath = realpathSync(mkdtempSync(join(tmpdir(), 'archadia-git-fixture-')))
+  const fixturePath = realpathSync.native(mkdtempSync(join(tmpdir(), 'archadia-git-fixture-')))
   const branch = options.branch ?? defaultBranch
 
   const git = (args: string[]): string =>

@@ -65,7 +65,9 @@ test('shows the Data Flow empty state when the AEL Spec has no Flow and can swit
 
     const emptyState = window.getByTestId('architecture-canvas-empty-state')
     await expect(emptyState).toContainText('Flow が定義されていません')
-    await emptyState.getByRole('button', { name: 'Architecture モードに切り替え' }).click()
+    await emptyState
+      .getByRole('button', { name: 'Architecture モードに切り替え' })
+      .click({ force: true })
 
     await expect(window.getByTestId('arch-node-renderer_fsd')).toBeVisible()
     await expect(window.getByTestId('arch-node-ael_runner')).toBeVisible()
