@@ -1,3 +1,4 @@
+import type { GraphLayoutComputation } from '@shared-contracts/domain'
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const appMetadata = sqliteTable('app_metadata', {
@@ -193,4 +194,11 @@ export const aelStatusStates = sqliteTable('ael_status_states', {
   errorCode: text('error_code'),
   errorMessage: text('error_message'),
   checkedAt: text('checked_at').notNull(),
+})
+
+export const graphLayoutCache = sqliteTable('graph_layout_cache', {
+  inputHash: text('input_hash').primaryKey(),
+  mode: text('mode').notNull(),
+  result: text('result', { mode: 'json' }).$type<GraphLayoutComputation>().notNull(),
+  createdAt: text('created_at').notNull(),
 })

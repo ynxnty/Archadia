@@ -31,6 +31,12 @@ import {
   setActiveWorkspaceOutputSchema,
 } from '../schemas/github'
 import {
+  graphLayoutComputationInputSchema,
+  graphLayoutComputationSchema,
+  graphLayoutInputSchema,
+  graphLayoutResultSchema,
+} from '../schemas/graph'
+import {
   adrNotFoundErrorDataSchema,
   appVersionOutputSchema,
   disallowedExternalUrlErrorDataSchema,
@@ -138,6 +144,9 @@ export const appContract = {
     refresh: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
     status: base.input(workspaceIdInputSchema).output(aelStatusViewSchema),
   },
+  graph: {
+    layout: base.input(graphLayoutInputSchema).output(graphLayoutResultSchema),
+  },
   adr: {
     directory: base.input(workspaceIdInputSchema).output(adrDirectoryInfoSchema),
     setDirectory: base.input(setAdrDirectoryInputSchema).output(adrDirectoryInfoSchema),
@@ -157,6 +166,11 @@ export const workerContract = {
   },
   adr: {
     parseDocuments: base.input(adrParseDocumentsInputSchema).output(adrParseDocumentsOutputSchema),
+  },
+  layout: {
+    computeArchitecture: base
+      .input(graphLayoutComputationInputSchema)
+      .output(graphLayoutComputationSchema),
   },
   watcher: {
     watch: base.input(workerWatchInputSchema).output(eventIterator(workerWatchEventSchema)),

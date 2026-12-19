@@ -8,6 +8,7 @@ import { createAelStatusRepository } from '../db/repositories/ael-status'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
+import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createGithubRestClient } from '../github/client/rest-client'
 import { type GithubSyncScheduler, startGithubSyncScheduler } from '../github/sync/scheduler'
@@ -22,6 +23,7 @@ import { createPatStore } from '../security/keychain/pat-store'
 import { createAdrService } from '../workspace/adr-service'
 import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createAelStatusService } from '../workspace/ael-status-service'
+import { createGraphLayoutService } from '../workspace/graph-layout-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
   createWorkspaceWatcherService,
@@ -112,6 +114,16 @@ app.whenReady().then(() => {
       return workerConnection.client.ael.check(input)
     },
   })
+  const graphLayoutService = createGraphLayoutService({
+    repository: createGraphLayoutCacheRepository(databaseConnection.db),
+    getSpec: (id) => aelSpecService.get(id),
+    computeLayout: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.layout.computeArchitecture(input)
+    },
+  })
   workspaceWatcherService = createWorkspaceWatcherService({
     findWorkspace: (id) => workspaceService.get(id),
     watchWorkspace: (input, options) => {
@@ -170,6 +182,7 @@ app.whenReady().then(() => {
       },
       aelSpecService,
       aelStatusService,
+      graphLayoutService,
       adrService,
       externalLinkOpener: createExternalLinkOpener({
         openExternal: (url) => shell.openExternal(url),
