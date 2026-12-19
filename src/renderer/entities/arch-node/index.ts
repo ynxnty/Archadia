@@ -6,5 +6,6 @@ export {
   ArchNodeCard,
   type ArchNodeCardData,
   type ArchNodeCardProps,
+  type ArchNodeImpactDelta,
   type ArchNodeVisualState,
 } from './ui/ArchNodeCard'

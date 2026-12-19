@@ -127,6 +127,33 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    impact: {
+      pullRequest: {
+        queryOptions: ({ input }: { input: { id: string; number: number } }) => ({
+          queryKey: [['impact', 'pullRequest'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            pullNumber: input.number,
+            exceedsFileLimit: false,
+            impactedComponents: [],
+            unmappedFiles: [],
+          }),
+        }),
+      },
+    },
+    links: {
+      resolve: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['links', 'resolve'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            pullRequests: [],
+            issues: [],
+            adrs: [],
+          }),
+        }),
+      },
+    },
     adr: {
       directory: {
         queryOptions: ({ input }: { input: { id: string } }) => ({

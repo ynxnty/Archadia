@@ -1,10 +1,12 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react'
-import { ArchNodeCard, type ArchNodeCardData } from '@/entities/arch-node'
+import { ArchNodeCard, type ArchNodeCardData, type ArchNodeImpactDelta } from '@/entities/arch-node'
 
 export type ArchitectureFlowNode = Node<
   {
     archNode: ArchNodeCardData
     selected: boolean
+    impacted: boolean
+    impactDelta?: ArchNodeImpactDelta | undefined
   },
   'architecture'
 >
@@ -18,7 +20,12 @@ export function ArchitectureNode({ data }: NodeProps<ArchitectureFlowNode>) {
         isConnectable={false}
         style={{ opacity: 0, pointerEvents: 'none' }}
       />
-      <ArchNodeCard node={data.archNode} visualState={data.selected ? 'selected' : 'default'} />
+      <ArchNodeCard
+        node={data.archNode}
+        visualState={data.selected ? 'selected' : 'default'}
+        impacted={data.impacted}
+        impactDelta={data.impactDelta}
+      />
       <Handle
         type="source"
         position={Position.Right}
