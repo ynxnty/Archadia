@@ -6,6 +6,31 @@ export const adrConsequencesSchema = z.strictObject({
   tradeoffs: z.array(z.string()),
 })
 
+export const adrSequenceActorSchema = z.strictObject({
+  id: z.string().min(1),
+  label: z.string(),
+})
+
+export const adrSequenceStepSchema = z.strictObject({
+  from: z.string().min(1),
+  to: z.string().min(1),
+  label: z.string(),
+})
+
+export const adrSequenceDiagramSchema = z.strictObject({
+  actors: z.array(adrSequenceActorSchema),
+  steps: z.array(adrSequenceStepSchema),
+})
+
+export const adrDiagramBlockSchema = z.strictObject({
+  index: z.number().int().nonnegative(),
+  kind: z.enum(['sequence', 'other']),
+  source: z.string(),
+  supported: z.boolean(),
+  unsupportedSyntax: z.array(z.string()),
+  sequence: adrSequenceDiagramSchema.nullable(),
+})
+
 export const adrParsedDocumentSchema = z.strictObject({
   title: z.string(),
   status: z.string().min(1).nullable(),
@@ -16,6 +41,7 @@ export const adrParsedDocumentSchema = z.strictObject({
   context: z.string().min(1).nullable(),
   decision: z.string().min(1).nullable(),
   consequences: adrConsequencesSchema,
+  diagrams: z.array(adrDiagramBlockSchema),
 })
 
 export const adrParseDocumentsInputSchema = z.strictObject({
@@ -57,6 +83,7 @@ export const adrDetailSchema = z.strictObject({
   context: z.string().min(1).nullable(),
   decision: z.string().min(1).nullable(),
   consequences: adrConsequencesSchema,
+  diagrams: z.array(adrDiagramBlockSchema),
 })
 
 export const adrListOutputSchema = z.strictObject({
