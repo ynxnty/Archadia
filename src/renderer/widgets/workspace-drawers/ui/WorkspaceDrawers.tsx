@@ -209,6 +209,8 @@ export function WorkspaceDrawers({
                     <div className="text-[10.5px] text-slate-400 truncate">{adr.filePath}</div>
                     {adr.componentWarnings.length > 0 && (
                       <div
+                        role="status"
+                        data-testid={`adr-list-component-warning-${adr.id}`}
                         className={`mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[9.5px] font-semibold ${
                           isDark
                             ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'

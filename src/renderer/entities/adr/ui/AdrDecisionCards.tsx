@@ -1,5 +1,5 @@
 import type { AdrDetail } from '@shared-contracts/domain'
-import { AlertTriangle, CheckCircle2, Network } from 'lucide-react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
 import { AdrDiagrams } from './AdrDiagramView'
@@ -36,59 +36,6 @@ export function AdrDecisionCards({ adr }: AdrDecisionCardsProps) {
       >
         {adr.title}
       </h2>
-
-      {adr.components.length > 0 && (
-        <div
-          className={`p-3.5 rounded-xl border space-y-2 ${
-            isDark ? 'bg-[#090D14] border-white/[0.07]' : 'bg-white border-slate-200/90'
-          }`}
-        >
-          <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-            Component Links
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {adr.components.map((componentId) => {
-              const unknown = adr.componentWarnings.some(
-                (warning) => warning.componentId === componentId,
-              )
-              return (
-                <span
-                  key={componentId}
-                  title={unknown ? 'This component id does not exist in the AEL Spec' : undefined}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium ${
-                    unknown
-                      ? isDark
-                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                        : 'bg-amber-50 border-amber-200 text-amber-900'
-                      : isDark
-                        ? 'bg-[#161E31] border-white/10 text-slate-300'
-                        : 'bg-slate-100 border-slate-200 text-slate-700'
-                  }`}
-                >
-                  {unknown ? (
-                    <AlertTriangle className="w-3 h-3" />
-                  ) : (
-                    <Network className="w-3 h-3" />
-                  )}
-                  {componentId}
-                </span>
-              )
-            })}
-          </div>
-          {adr.componentWarnings.length > 0 && (
-            <div
-              role="status"
-              className={`rounded-lg border px-3 py-2 text-[10.5px] leading-relaxed ${
-                isDark
-                  ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
-                  : 'bg-amber-50 border-amber-200 text-amber-900'
-              }`}
-            >
-              {adr.componentWarnings.map((warning) => warning.message).join('; ')}
-            </div>
-          )}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <div

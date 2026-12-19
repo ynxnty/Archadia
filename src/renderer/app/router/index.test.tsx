@@ -154,6 +154,29 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    componentLinks: {
+      adrComponents: {
+        queryOptions: ({ input }: { input: { id: string; adrId: string } }) => ({
+          queryKey: [['componentLinks', 'adrComponents'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            adrId: input.adrId,
+            components: [],
+            warnings: [],
+          }),
+        }),
+      },
+      componentAdrs: {
+        queryOptions: ({ input }: { input: { id: string; componentId: string } }) => ({
+          queryKey: [['componentLinks', 'componentAdrs'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            componentId: input.componentId,
+            adrs: [],
+          }),
+        }),
+      },
+    },
     adr: {
       directory: {
         queryOptions: ({ input }: { input: { id: string } }) => ({

@@ -4,7 +4,7 @@ import type {
   AelInvariant,
   PullRequestImpactResult,
 } from '@shared-contracts/domain'
-import { ShieldCheck, X } from 'lucide-react'
+import { FileText, ShieldCheck, X } from 'lucide-react'
 import { type ArchNodeCardData, buildArchNodeCardData } from '@/entities/arch-node'
 import { UnmappedFilesGroup } from '@/entities/pull-request'
 import { useUIEnv } from '@/shared/config'
@@ -20,6 +20,12 @@ export interface InspectorActivePullRequest {
   impact: PullRequestImpactResult
 }
 
+export interface InspectorLinkedAdr {
+  id: string
+  title: string
+  status: string | null
+}
+
 export interface NodeInspectorProps {
   component: AelComponent
   binding: AelImplBinding | undefined
@@ -29,6 +35,10 @@ export interface NodeInspectorProps {
   linkedPullRequestsLoading?: boolean | undefined
   linkedPullRequestsError?: boolean | undefined
   onSelectPullRequest?: ((number: number) => void) | undefined
+  linkedAdrs?: readonly InspectorLinkedAdr[] | undefined
+  linkedAdrsLoading?: boolean | undefined
+  linkedAdrsError?: boolean | undefined
+  onOpenAdr?: ((adrId: string) => void) | undefined
   onClose: () => void
 }
 
@@ -48,6 +58,10 @@ export function NodeInspector({
   linkedPullRequestsLoading = false,
   linkedPullRequestsError = false,
   onSelectPullRequest,
+  linkedAdrs = [],
+  linkedAdrsLoading = false,
+  linkedAdrsError = false,
+  onOpenAdr,
   onClose,
 }: NodeInspectorProps) {
   const { isDark, motionEnabled } = useUIEnv()
@@ -269,9 +283,60 @@ export function NodeInspector({
           <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5">
             Linked ADRs
           </div>
-          <p className="text-[10.5px] text-slate-400">
-            Related ADRs will appear here once ADR linking is connected.
-          </p>
+          {linkedAdrsLoading && (
+            <p className="text-[10.5px] text-slate-400">Loading linked ADRs…</p>
+          )}
+          {linkedAdrsError && (
+            <p role="status" className="text-[10.5px] text-amber-500">
+              Could not load linked ADRs.
+            </p>
+          )}
+          {!linkedAdrsLoading && !linkedAdrsError && linkedAdrs.length === 0 && (
+            <p className="text-[10.5px] text-slate-400">No ADRs link this Component.</p>
+          )}
+          {linkedAdrs.length > 0 && (
+            <div className="space-y-1.5">
+              {linkedAdrs.map((adr) => (
+                <button
+                  key={adr.id}
+                  type="button"
+                  data-testid={`component-inspector-linked-adr-${adr.id}`}
+                  onClick={() => onOpenAdr?.(adr.id)}
+                  className={`w-full text-left p-2.5 rounded-xl border cursor-pointer ${
+                    motionEnabled ? 'transition-colors' : ''
+                  } ${
+                    isDark
+                      ? 'bg-white/[0.025] hover:bg-indigo-500/12 border-white/[0.06] hover:border-indigo-400/35'
+                      : 'bg-white/80 hover:bg-indigo-50/70 border-slate-200/80 hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <FileText
+                      className={`w-3 h-3 shrink-0 ${isDark ? 'text-indigo-400' : 'text-indigo-600'}`}
+                    />
+                    <span
+                      className={`text-[10.5px] font-bold ${
+                        isDark ? 'text-indigo-400' : 'text-indigo-600'
+                      }`}
+                    >
+                      {adr.id}
+                    </span>
+                    {adr.status && (
+                      <span className="text-[9.5px] text-slate-400">{adr.status}</span>
+                    )}
+                  </div>
+                  <div
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-200' : 'text-slate-800'
+                    }`}
+                    title={adr.title}
+                  >
+                    {adr.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </aside>

@@ -7,6 +7,7 @@ beforeEach(() => {
     inspectorOpen: false,
     diagramMode: 'architecture',
     viewport: null,
+    focusRequest: null,
   })
 })
 
@@ -41,5 +42,25 @@ describe('architecture canvas store', () => {
   it('stores the viewport', () => {
     useArchitectureCanvasStore.getState().setViewport({ x: 10, y: 20, zoom: 0.8 })
     expect(useArchitectureCanvasStore.getState().viewport).toEqual({ x: 10, y: 20, zoom: 0.8 })
+  })
+
+  it('selects and requests focus for a component from ADR navigation', () => {
+    useArchitectureCanvasStore.getState().focusComponent('renderer_fsd')
+    expect(useArchitectureCanvasStore.getState().selectedComponentId).toBe('renderer_fsd')
+    expect(useArchitectureCanvasStore.getState().inspectorOpen).toBe(true)
+    expect(useArchitectureCanvasStore.getState().focusRequest).toEqual({
+      componentId: 'renderer_fsd',
+      nonce: 1,
+    })
+
+    useArchitectureCanvasStore.getState().focusComponent('orpc_bridge')
+    expect(useArchitectureCanvasStore.getState().focusRequest).toEqual({
+      componentId: 'orpc_bridge',
+      nonce: 2,
+    })
+
+    useArchitectureCanvasStore.getState().clearFocusRequest()
+    expect(useArchitectureCanvasStore.getState().focusRequest).toBeNull()
+    expect(useArchitectureCanvasStore.getState().selectedComponentId).toBe('orpc_bridge')
   })
 })

@@ -6,6 +6,7 @@ import { AdrDirectorySettings } from '@/features/override-adr-directory'
 import type { WorkbenchMode } from '@/features/switch-workbench-mode'
 import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
+import { useArchitectureCanvasStore } from '@/widgets/architecture-canvas'
 import { SpatialCanvas } from '@/widgets/spatial-canvas'
 import { SplitPaneIde } from '@/widgets/split-pane-ide'
 import {
@@ -47,6 +48,13 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
   })
   const authStatus = authStatusQuery.data
   const { connected: watcherConnected } = useWorkspaceWatch(workspaceId)
+  const navigateToComponent = (componentId: string) => {
+    setSelectedAdrId(null)
+    setMode('spatial')
+    const canvasState = useArchitectureCanvasStore.getState()
+    canvasState.setDiagramMode('architecture')
+    canvasState.focusComponent(componentId)
+  }
 
   if (!workspace) {
     return (
@@ -97,7 +105,16 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
           </div>
         )}
 
-        {mode === 'spatial' ? <SpatialCanvas workspaceId={workspaceId} /> : <SplitPaneIde />}
+        {mode === 'spatial' ? (
+          <SpatialCanvas
+            workspaceId={workspaceId}
+            onOpenAdr={(adrId) => {
+              setSelectedAdrId(adrId)
+            }}
+          />
+        ) : (
+          <SplitPaneIde />
+        )}
 
         <WorkspaceDrawers
           workspaceId={workspaceId}
@@ -113,6 +130,7 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
       <AdrDetailModal
         workspaceId={workspaceId}
         adrId={selectedAdrId}
+        onNavigateToComponent={navigateToComponent}
         onClose={() => setSelectedAdrId(null)}
       />
 
