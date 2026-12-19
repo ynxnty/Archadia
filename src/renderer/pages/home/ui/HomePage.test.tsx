@@ -9,6 +9,7 @@ const {
   versionQueryOptions,
   updatesQueryOptions,
   authStatusQueryOptions,
+  openPullRequestCountsQueryOptions,
   listQueryOptions,
   listWorkspaces,
   refreshUpdateResult,
@@ -43,6 +44,10 @@ const {
         pat: { configured: false, storage: null },
         ghCli: { available: true, authenticated: false },
       }),
+    })),
+    openPullRequestCountsQueryOptions: vi.fn(() => ({
+      queryKey: ['github', 'openPullRequestCounts'],
+      queryFn: async () => [{ workspaceId: 'ws-1', openPullRequestCount: 4 }],
     })),
     listQueryOptions: vi.fn(() => ({
       queryKey: ['workspace', 'list'],
@@ -83,6 +88,11 @@ vi.mock('@/shared/api', () => ({
     auth: {
       status: {
         queryOptions: authStatusQueryOptions,
+      },
+    },
+    github: {
+      openPullRequestCounts: {
+        queryOptions: openPullRequestCountsQueryOptions,
       },
     },
     workspace: {

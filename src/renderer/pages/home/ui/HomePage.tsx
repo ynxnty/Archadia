@@ -28,6 +28,7 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
   const updatesQuery = useQuery(orpc.app.updates.check.queryOptions())
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
+  const openPullRequestCountsQuery = useQuery(orpc.github.openPullRequestCounts.queryOptions())
 
   const checkUpdatesMutation = useMutation({
     mutationFn: () => rpcClient.app.updates.check({ force: true }),
@@ -51,6 +52,16 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
   const [filterQuery, setFilterQuery] = useState('')
 
   const workspaces = workspacesQuery.data ?? []
+  const openPullRequestCounts = useMemo(
+    () =>
+      new Map(
+        (openPullRequestCountsQuery.data ?? []).map((entry) => [
+          entry.workspaceId,
+          entry.openPullRequestCount,
+        ]),
+      ),
+    [openPullRequestCountsQuery.data],
+  )
   const filteredWorkspaces = useMemo(
     () => filterWorkspaces(workspaces, filterQuery),
     [workspaces, filterQuery],
@@ -234,6 +245,11 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
                   <RecentWorkspaceStrip
                     key={workspace.id}
                     workspace={workspace}
+                    openPullRequestCount={
+                      openPullRequestCountsQuery.data
+                        ? (openPullRequestCounts.get(workspace.id) ?? 0)
+                        : undefined
+                    }
                     onOpen={openWorkspace}
                     onRemove={unregisterWorkspace}
                   />

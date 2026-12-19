@@ -58,6 +58,28 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    github: {
+      list: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['github', 'list'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            issues: [],
+            pullRequests: [],
+            lastSyncedAt: null,
+            lastSyncStatus: null,
+            offline: false,
+            rateLimited: false,
+          }),
+        }),
+      },
+      openPullRequestCounts: {
+        queryOptions: () => ({
+          queryKey: [['github', 'openPullRequestCounts'], {}],
+          queryFn: async () => [],
+        }),
+      },
+    },
     adr: {
       directory: {
         queryOptions: ({ input }: { input: { id: string } }) => ({
@@ -124,6 +146,14 @@ vi.mock('@/shared/api', () => ({
       removePat: async () => {
         throw new Error('not mocked')
       },
+    },
+    github: {
+      sync: async ({ input }: { input: { id: string } }) => ({
+        workspaceId: input.id,
+        status: 'synced' as const,
+        attemptedAt: '2026-12-18T00:00:00.000Z',
+        lastSyncedAt: '2026-12-18T00:00:00.000Z',
+      }),
     },
     adr: {
       setDirectory: async ({ input }: { input: { id: string } }) => ({
