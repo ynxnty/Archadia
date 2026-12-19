@@ -6,10 +6,14 @@ import { ChangedFileRow, ImpactedComponentsList, UnmappedFilesGroup } from '@/en
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
+import { AdrLinkList, ClosingReferenceChips, ComponentLinkChips } from '@/widgets/entity-links'
 
 export interface PrDetailModalProps {
   workspaceId: string
   pr: GithubPullRequest | null
+  onOpenAdr?: ((adrId: string) => void) | undefined
+  onOpenIssue?: ((issueNumber: number) => void) | undefined
+  onOpenComponent?: ((componentId: string) => void) | undefined
   onClose: () => void
 }
 
@@ -34,10 +38,16 @@ function fileStatusLabel(file: GithubPullFile): string {
 function PrDetailModalContent({
   workspaceId,
   pr,
+  onOpenAdr,
+  onOpenIssue,
+  onOpenComponent,
   onClose,
 }: {
   workspaceId: string
   pr: GithubPullRequest
+  onOpenAdr?: ((adrId: string) => void) | undefined
+  onOpenIssue?: ((issueNumber: number) => void) | undefined
+  onOpenComponent?: ((componentId: string) => void) | undefined
   onClose: () => void
 }) {
   const { isDark, triggerToast } = useUIEnv()
@@ -51,6 +61,7 @@ function PrDetailModalContent({
       input: { id: workspaceId, number: pr.number },
     }),
   )
+  const linksQuery = useQuery(orpc.links.resolve.queryOptions({ input: { id: workspaceId } }))
   const specQuery = useQuery(
     orpc.ael.spec.queryOptions({
       input: { id: workspaceId },
@@ -110,6 +121,8 @@ function PrDetailModalContent({
       })),
     [componentLabels, impactQuery.data],
   )
+  const links = linksQuery.data?.pullRequests.find((entry) => entry.number === pr.number)
+  const componentLabelMap = componentLabels
   const cardClass = isDark
     ? 'bg-[#090D14] border-white/[0.06]'
     : 'bg-slate-50/90 border-slate-200/80'
@@ -297,8 +310,15 @@ function PrDetailModalContent({
                       testId={`pr-changed-file-${file.filename}`}
                       targetNodeSlot={
                         componentIds.length > 0 ? (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold max-w-[220px] truncate ${componentBadgeClass}`}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const firstComponent = componentIds[0]
+                              if (firstComponent) {
+                                onOpenComponent?.(firstComponent)
+                              }
+                            }}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold max-w-[220px] truncate cursor-pointer ${componentBadgeClass}`}
                             title={componentIds
                               .map((componentId) => componentLabels.get(componentId) ?? componentId)
                               .join(', ')}
@@ -306,7 +326,7 @@ function PrDetailModalContent({
                             {componentIds
                               .map((componentId) => componentLabels.get(componentId) ?? componentId)
                               .join(', ')}
-                          </span>
+                          </button>
                         ) : isUnmapped ? (
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${componentBadgeClass}`}
@@ -347,21 +367,93 @@ function PrDetailModalContent({
                 <span>Could not evaluate PR impact against the AEL Spec.</span>
               </div>
             )}
-            {impactQuery.isSuccess && <ImpactedComponentsList components={impactedComponents} />}
+            {impactQuery.isSuccess && (
+              <ImpactedComponentsList
+                components={impactedComponents}
+                onSelectComponent={onOpenComponent}
+              />
+            )}
           </div>
 
           {impactQuery.isSuccess && <UnmappedFilesGroup files={impactQuery.data.unmappedFiles} />}
+
+          <div className="space-y-3" data-testid="pr-linked-adrs">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Linked ADRs (route: via impacted Component / referenced in body)
+            </div>
+            {linksQuery.isPending && (
+              <div
+                className={`rounded-xl border p-4 text-center text-[11px] text-slate-400 ${cardClass}`}
+              >
+                Resolving links…
+              </div>
+            )}
+            {linksQuery.isError && (
+              <div role="status" className="text-[10.5px] text-amber-500">
+                Could not resolve links.
+              </div>
+            )}
+            {linksQuery.isSuccess && (
+              <AdrLinkList
+                links={links?.adrs ?? []}
+                onOpenAdr={(adrId) => onOpenAdr?.(adrId)}
+                onOpenComponent={onOpenComponent}
+                testIdPrefix="pr-adr-link"
+              />
+            )}
+          </div>
+
+          <div className="space-y-2" data-testid="pr-closing-issues">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Closing Issues
+            </div>
+            {linksQuery.isSuccess && (
+              <ClosingReferenceChips
+                issueNumbers={links?.closingIssueNumbers ?? []}
+                onOpenIssue={onOpenIssue}
+              />
+            )}
+          </div>
+
+          <div className="space-y-2" data-testid="pr-impacted-component-links">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Impacted Component Links
+            </div>
+            {linksQuery.isSuccess && (
+              <ComponentLinkChips
+                componentIds={links?.impactedComponentIds ?? []}
+                labels={componentLabelMap}
+                onOpenComponent={onOpenComponent}
+                testIdPrefix="pr-impacted-component-link"
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-export function PrDetailModal({ workspaceId, pr, onClose }: PrDetailModalProps) {
+export function PrDetailModal({
+  workspaceId,
+  pr,
+  onOpenAdr,
+  onOpenIssue,
+  onOpenComponent,
+  onClose,
+}: PrDetailModalProps) {
   if (pr === null) {
     return null
   }
   return (
-    <PrDetailModalContent key={pr.number} workspaceId={workspaceId} pr={pr} onClose={onClose} />
+    <PrDetailModalContent
+      key={pr.number}
+      workspaceId={workspaceId}
+      pr={pr}
+      onOpenAdr={onOpenAdr}
+      onOpenIssue={onOpenIssue}
+      onOpenComponent={onOpenComponent}
+      onClose={onClose}
+    />
   )
 }

@@ -18,6 +18,7 @@ export interface SplitPaneIdeProps {
   workspaceId: string
   branch?: string | null | undefined
   onMaximizeToSpatial?: (() => void) | undefined
+  onNavigateEntity?: ((entity: IdeEntitySelection) => void) | undefined
 }
 
 const DIAGRAM_MODE_OPTIONS = [
@@ -29,6 +30,7 @@ export function SplitPaneIde({
   workspaceId,
   branch = null,
   onMaximizeToSpatial,
+  onNavigateEntity,
 }: SplitPaneIdeProps) {
   const { isDark, motionEnabled } = useUIEnv()
   const rightPaneRef = useRef<HTMLDivElement | null>(null)
@@ -93,8 +95,9 @@ export function SplitPaneIde({
           setOverlayPrNumber(number)
         }
       }
+      onNavigateEntity?.(entity)
     },
-    [selectEntity, setOverlayPrNumber],
+    [onNavigateEntity, selectEntity, setOverlayPrNumber],
   )
 
   const activePreset = graphOpen

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Network, X } from 'lucide-react'
+import { AlertTriangle, GitPullRequest, Network, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { AdrDecisionCards, MarkdownDocument } from '@/entities/adr'
 import { orpc } from '@/shared/api'
@@ -9,6 +9,7 @@ export interface AdrDetailModalProps {
   workspaceId: string
   adrId: string | null
   onNavigateToComponent?: ((componentId: string) => void) | undefined
+  onOpenPullRequest?: ((pullRequestNumber: number) => void) | undefined
   onClose: () => void
 }
 
@@ -16,6 +17,7 @@ export function AdrDetailModal({
   workspaceId,
   adrId,
   onNavigateToComponent,
+  onOpenPullRequest,
   onClose,
 }: AdrDetailModalProps) {
   const { isDark } = useUIEnv()
@@ -29,6 +31,10 @@ export function AdrDetailModal({
     ...orpc.componentLinks.adrComponents.queryOptions({
       input: { id: workspaceId, adrId: adrId ?? '' },
     }),
+    enabled: adrId !== null,
+  })
+  const linksQuery = useQuery({
+    ...orpc.links.resolve.queryOptions({ input: { id: workspaceId } }),
     enabled: adrId !== null,
   })
 
@@ -57,6 +63,10 @@ export function AdrDetailModal({
       component.componentId,
       component,
     ]),
+  )
+  const adrLinks = linksQuery.data?.adrs.find((entry) => entry.adrId === adrId)
+  const relatedPullRequests = (linksQuery.data?.pullRequests ?? []).filter((pullRequest) =>
+    (adrLinks?.pullRequestNumbers ?? []).includes(pullRequest.number),
   )
   const alertClass = isDark
     ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
@@ -216,6 +226,48 @@ export function AdrDetailModal({
                 {linkedComponentsQuery.isError && (
                   <div role="status" className="text-[10.5px] text-amber-500">
                     Could not resolve Component Links.
+                  </div>
+                )}
+              </div>
+              <div
+                data-testid="adr-linked-prs"
+                className={`p-3.5 rounded-xl border space-y-2 ${
+                  isDark ? 'bg-[#090D14] border-white/[0.07]' : 'bg-white border-slate-200/90'
+                }`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  Linked Pull Requests
+                </div>
+                {linksQuery.isPending && (
+                  <p className="text-[10.5px] text-slate-400">Resolving links…</p>
+                )}
+                {linksQuery.isError && (
+                  <div role="status" className="text-[10.5px] text-amber-500">
+                    Could not resolve linked Pull Requests.
+                  </div>
+                )}
+                {linksQuery.isSuccess && relatedPullRequests.length === 0 && (
+                  <p className="text-[10.5px] text-slate-400">No linked Pull Requests.</p>
+                )}
+                {relatedPullRequests.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {relatedPullRequests.map((pullRequest) => (
+                      <button
+                        key={pullRequest.number}
+                        type="button"
+                        data-testid={`adr-linked-pr-${pullRequest.number}`}
+                        onClick={() => onOpenPullRequest?.(pullRequest.number)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer tabular-nums ${
+                          isDark
+                            ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
+                            : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
+                        }`}
+                      >
+                        <GitPullRequest className="w-3 h-3" />
+                        PR #{pullRequest.number}
+                        <span className="opacity-80">{pullRequest.title}</span>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

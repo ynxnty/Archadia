@@ -5,10 +5,14 @@ import { useEffect } from 'react'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
+import { AdrLinkList, ClosingReferenceChips, ComponentLinkChips } from '@/widgets/entity-links'
 
 export interface IssueDetailModalProps {
   workspaceId: string
   issue: GithubIssue | null
+  onOpenAdr?: ((adrId: string) => void) | undefined
+  onOpenPullRequest?: ((pullRequestNumber: number) => void) | undefined
+  onOpenComponent?: ((componentId: string) => void) | undefined
   onClose: () => void
 }
 
@@ -23,10 +27,16 @@ function formatTimestamp(value: string | null): string {
 function IssueDetailModalContent({
   workspaceId,
   issue,
+  onOpenAdr,
+  onOpenPullRequest,
+  onOpenComponent,
   onClose,
 }: {
   workspaceId: string
   issue: GithubIssue
+  onOpenAdr?: ((adrId: string) => void) | undefined
+  onOpenPullRequest?: ((pullRequestNumber: number) => void) | undefined
+  onOpenComponent?: ((componentId: string) => void) | undefined
   onClose: () => void
 }) {
   const { isDark, triggerToast } = useUIEnv()
@@ -35,6 +45,8 @@ function IssueDetailModalContent({
       input: { id: workspaceId, number: issue.number },
     }),
   )
+  const linksQuery = useQuery(orpc.links.resolve.queryOptions({ input: { id: workspaceId } }))
+  const specQuery = useQuery(orpc.ael.spec.queryOptions({ input: { id: workspaceId } }))
   const openExternalMutation = useMutation({
     mutationFn: (url: string) => rpcClient.external.openUrl({ url }),
     onError: () => triggerToast('Could not open GitHub link', { tone: 'error' }),
@@ -53,6 +65,14 @@ function IssueDetailModalContent({
   const detail = detailQuery.data
   const labels = detail?.labels ?? issue.labels
   const assignees = detail?.assignees ?? []
+  const links = linksQuery.data?.issues.find((entry) => entry.number === issue.number)
+  const snapshot = specQuery.data?.status === 'ready' ? specQuery.data.snapshot : null
+  const componentLabels = new Map(
+    (snapshot?.components ?? []).map((component) => [
+      component.id,
+      component.title || component.id,
+    ]),
+  )
 
   return (
     <div
@@ -173,13 +193,68 @@ function IssueDetailModalContent({
               ))}
             </div>
           )}
+
+          <div className="space-y-3" data-testid="issue-linked-adrs">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Linked ADRs
+            </div>
+            {linksQuery.isPending && (
+              <div className="text-[10.5px] text-slate-400">Resolving links…</div>
+            )}
+            {linksQuery.isError && (
+              <div role="status" className="text-[10.5px] text-amber-500">
+                Could not resolve links.
+              </div>
+            )}
+            {linksQuery.isSuccess && (
+              <AdrLinkList
+                links={links?.adrs ?? []}
+                onOpenAdr={(adrId) => onOpenAdr?.(adrId)}
+                onOpenComponent={onOpenComponent}
+                testIdPrefix="issue-adr-link"
+              />
+            )}
+          </div>
+
+          <div className="space-y-2" data-testid="issue-closing-prs">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Closing Pull Requests
+            </div>
+            {linksQuery.isSuccess && (
+              <ClosingReferenceChips
+                pullRequestNumbers={links?.closingPullRequestNumbers ?? []}
+                onOpenPullRequest={onOpenPullRequest}
+              />
+            )}
+          </div>
+
+          <div className="space-y-2" data-testid="issue-impacted-components">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Impacted Components
+            </div>
+            {linksQuery.isSuccess && (
+              <ComponentLinkChips
+                componentIds={links?.impactedComponentIds ?? []}
+                labels={componentLabels}
+                onOpenComponent={onOpenComponent}
+                testIdPrefix="issue-component-link"
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-export function IssueDetailModal({ workspaceId, issue, onClose }: IssueDetailModalProps) {
+export function IssueDetailModal({
+  workspaceId,
+  issue,
+  onOpenAdr,
+  onOpenPullRequest,
+  onOpenComponent,
+  onClose,
+}: IssueDetailModalProps) {
   if (issue === null) {
     return null
   }
@@ -188,6 +263,9 @@ export function IssueDetailModal({ workspaceId, issue, onClose }: IssueDetailMod
       key={issue.number}
       workspaceId={workspaceId}
       issue={issue}
+      onOpenAdr={onOpenAdr}
+      onOpenPullRequest={onOpenPullRequest}
+      onOpenComponent={onOpenComponent}
       onClose={onClose}
     />
   )
