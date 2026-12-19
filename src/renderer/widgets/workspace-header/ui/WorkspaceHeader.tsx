@@ -1,5 +1,5 @@
 import type { GithubPullRequest, Workspace } from '@shared-contracts/domain'
-import { ArrowLeft, FolderGit2, GitBranch, Settings } from 'lucide-react'
+import { ArrowLeft, FolderGit2, GitBranch, Search, Settings } from 'lucide-react'
 import { AelStatusPill, type AelStatusSummary, getWorkspaceDisplayName } from '@/entities/workspace'
 import { PrImpactDropdown } from '@/features/pr-impact-overlay'
 import { type WorkbenchMode, WorkbenchModeSwitch } from '@/features/switch-workbench-mode'
@@ -17,6 +17,7 @@ export interface WorkspaceHeaderProps {
   onModeChange: (mode: WorkbenchMode) => void
   onGoHome: () => void
   onOpenAdrSettings?: (() => void) | undefined
+  onOpenCommandPalette?: (() => void) | undefined
 }
 
 export function WorkspaceHeader({
@@ -31,6 +32,7 @@ export function WorkspaceHeader({
   onModeChange,
   onGoHome,
   onOpenAdrSettings,
+  onOpenCommandPalette,
 }: WorkspaceHeaderProps) {
   const { isDark, motionEnabled } = useUIEnv()
   const displayName = getWorkspaceDisplayName(workspace)
@@ -136,6 +138,24 @@ export function WorkspaceHeader({
           >
             <Settings className="w-3.5 h-3.5 text-[#2B8B84]" />
             <span className="hidden sm:inline">ADR dir</span>
+          </button>
+        )}
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open command palette"
+            title="Open command palette (⌘K)"
+            className={`h-8 px-2.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer ${
+              motionEnabled ? 'transition-colors duration-300' : ''
+            } ${
+              isDark
+                ? 'bg-[#0A0F17] hover:bg-[#111926] border-white/[0.07] text-[#E8F6FA]'
+                : 'bg-white/90 hover:bg-slate-50 border-slate-200 text-slate-500'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5 text-[#7D9CA8]" />
+            <kbd className="text-[10px] font-semibold">⌘K</kbd>
           </button>
         )}
       </div>
