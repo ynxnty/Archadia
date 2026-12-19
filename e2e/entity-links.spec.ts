@@ -72,6 +72,7 @@ async function setupWorkspace() {
       'docs/adr/0002-body-referenced.md': bodyAdr,
     },
   })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
   const window = await archadia.application.firstWindow()
 
@@ -102,6 +103,7 @@ async function setupWorkspace() {
   return {
     mock,
     fixture,
+    before,
     archadia,
     window,
     cleanup: async () => {
@@ -113,7 +115,7 @@ async function setupWorkspace() {
 }
 
 test('navigates from PR detail to ADR to diagram node with route-aware links', async () => {
-  const { window, cleanup } = await setupWorkspace()
+  const { window, fixture, before, cleanup } = await setupWorkspace()
   try {
     const prsDrawer = window.getByRole('region', { name: 'PRs drawer' })
     await prsDrawer.getByRole('button', { name: 'Open PR #2: Render architecture nodes' }).click()
@@ -163,13 +165,15 @@ test('navigates from PR detail to ADR to diagram node with route-aware links', a
     await expect(issueDetail.getByTestId('issue-linked-adrs')).toContainText('ADR-0002')
     await issueDetail.getByTestId('closing-pr-2').click()
     await expect(window.getByRole('dialog', { name: 'PR #2 detail' })).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await cleanup()
   }
 })
 
 test('Split-Pane IDE link navigation opens linked ADR and Component details', async () => {
-  const { window, cleanup } = await setupWorkspace()
+  const { window, fixture, before, cleanup } = await setupWorkspace()
   try {
     await window.getByRole('button', { name: 'Split-Pane IDE' }).click()
     const explorer = window.getByRole('complementary', { name: 'Workspace Explorer' })
@@ -195,6 +199,8 @@ test('Split-Pane IDE link navigation opens linked ADR and Component details', as
       'data-visual-state',
       'selected',
     )
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await cleanup()
   }

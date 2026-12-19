@@ -4,6 +4,7 @@ import { createGitFixture, launchArchadia, startGitHubMock, stubOpenDialog } fro
 test('shows synced pull requests and issues in the cockpit drawers', async () => {
   const mock = await startGitHubMock()
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
 
   try {
@@ -55,6 +56,8 @@ test('shows synced pull requests and issues in the cockpit drawers', async () =>
     await expect(window.locator('[data-testid^="workspace-open-pr-count-"]').first()).toContainText(
       '1 PRs',
     )
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     await mock.close()

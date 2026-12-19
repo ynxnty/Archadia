@@ -50,6 +50,7 @@ test('renders supported sequence diagrams with SVG and unsupported syntax with M
   const fixture = createGitFixture({
     files: { 'docs/adr/0001-diagrams.md': adrWithDiagrams },
   })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -87,6 +88,8 @@ test('renders supported sequence diagrams with SVG and unsupported syntax with M
     await expect(
       detail.getByTestId('adr-diagram-1').locator('[data-testid="mermaid-diagram"] svg'),
     ).toBeVisible({ timeout: 15_000 })
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

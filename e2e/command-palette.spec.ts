@@ -6,6 +6,7 @@ const paletteShortcut = process.platform === 'darwin' ? 'Meta+K' : 'Control+K'
 async function openWorkspaceWithGitHub() {
   const mock = await startGitHubMock()
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
   const window = await archadia.application.firstWindow()
 
@@ -36,6 +37,8 @@ async function openWorkspaceWithGitHub() {
 
   return {
     window,
+    fixture,
+    before,
     cleanup: async () => {
       await archadia.close()
       await mock.close()
@@ -45,7 +48,7 @@ async function openWorkspaceWithGitHub() {
 }
 
 test('selects a PR Impact Overlay and switches views from the ⌘K command palette using only the keyboard', async () => {
-  const { window, cleanup } = await openWorkspaceWithGitHub()
+  const { window, fixture, before, cleanup } = await openWorkspaceWithGitHub()
   try {
     const trigger = window.getByTestId('pr-impact-dropdown-trigger')
     await expect(trigger).toContainText('Impact: None')
@@ -110,6 +113,8 @@ test('selects a PR Impact Overlay and switches views from the ⌘K command palet
     await window.getByRole('combobox', { name: 'Command palette search' }).fill('home')
     await window.keyboard.press('Enter')
     await expect(window.getByRole('heading', { name: 'Archadia' })).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await cleanup()
   }

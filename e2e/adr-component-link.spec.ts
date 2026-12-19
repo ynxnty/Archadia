@@ -32,6 +32,7 @@ test('warns on unknown component ids and navigates from an ADR to a diagram node
   const fixture = createGitFixture({
     files: { 'docs/adr/0001-record-architecture-decisions.md': adrWithComponentLinks },
   })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -80,6 +81,8 @@ test('warns on unknown component ids and navigates from an ADR to a diagram node
     await expect(linkedAdr).toContainText('Link ADR to components')
     await linkedAdr.click()
     await expect(window.getByRole('dialog', { name: 'ADR-0001 detail' })).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

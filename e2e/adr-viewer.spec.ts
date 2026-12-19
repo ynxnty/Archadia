@@ -3,6 +3,7 @@ import { createGitFixture, launchArchadia, stubOpenDialog } from './fixtures'
 
 test('updates the ADR drawer and detail modal when an ADR file changes', async () => {
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -82,6 +83,12 @@ test('updates the ADR drawer and detail modal when an ADR file changes', async (
     await expect(settings.getByTestId('effective-adr-directory')).toContainText('docs/adr/')
     await settings.getByRole('button', { name: 'Close ADR Directory Settings' }).click()
     await expect(settings).toHaveCount(0)
+
+    expect(fixture.snapshot()).toMatchObject({
+      head: before.head,
+      status: ' M docs/adr/0001-record-architecture-decisions.md\n',
+      staged: '',
+    })
   } finally {
     await archadia.close()
     fixture.dispose()
