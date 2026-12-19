@@ -1,5 +1,5 @@
 import type { Workspace } from '@shared-contracts/domain'
-import { ArrowLeft, FolderGit2, GitBranch } from 'lucide-react'
+import { ArrowLeft, FolderGit2, GitBranch, Settings } from 'lucide-react'
 import { getWorkspaceDisplayName } from '@/entities/workspace'
 import { type WorkbenchMode, WorkbenchModeSwitch } from '@/features/switch-workbench-mode'
 import { useUIEnv } from '@/shared/config'
@@ -9,9 +9,11 @@ export interface WorkspaceHeaderProps {
   branch: string | null
   branchLoading?: boolean | undefined
   watcherConnected?: boolean | undefined
+  adrDirectory?: string | null | undefined
   mode: WorkbenchMode
   onModeChange: (mode: WorkbenchMode) => void
   onGoHome: () => void
+  onOpenAdrSettings?: (() => void) | undefined
 }
 
 export function WorkspaceHeader({
@@ -19,9 +21,11 @@ export function WorkspaceHeader({
   branch,
   branchLoading = false,
   watcherConnected = false,
+  adrDirectory = null,
   mode,
   onModeChange,
   onGoHome,
+  onOpenAdrSettings,
 }: WorkspaceHeaderProps) {
   const { isDark, motionEnabled } = useUIEnv()
   const displayName = getWorkspaceDisplayName(workspace)
@@ -105,6 +109,27 @@ export function WorkspaceHeader({
 
       <div className="flex items-center justify-center shrink-0">
         <WorkbenchModeSwitch value={mode} onChange={onModeChange} />
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5 shrink-0">
+        {onOpenAdrSettings && (
+          <button
+            type="button"
+            onClick={onOpenAdrSettings}
+            aria-label="Open ADR Directory Settings"
+            title={`ADR Directory (${adrDirectory ? `${adrDirectory}/` : 'auto'})`}
+            className={`h-8 px-2.5 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+              motionEnabled ? 'transition-colors' : ''
+            } ${
+              isDark
+                ? 'bg-[#0A0F17] hover:bg-[#111926] border-white/[0.07] text-[#C8E4EE]'
+                : 'bg-white/90 hover:bg-slate-50 border-slate-200/90 text-slate-700'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5 text-[#2B8B84]" />
+            <span className="hidden sm:inline">ADR dir</span>
+          </button>
+        )}
       </div>
     </header>
   )

@@ -58,6 +58,37 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    adr: {
+      directory: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['adr', 'directory'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            configuredDirectory: null,
+            detectedDirectory: 'docs/adr',
+            directory: 'docs/adr',
+          }),
+        }),
+      },
+      list: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['adr', 'list'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            directory: 'docs/adr',
+            adrs: [],
+          }),
+        }),
+      },
+      detail: {
+        queryOptions: ({ input }: { input: { id: string; adrId: string } }) => ({
+          queryKey: [['adr', 'detail'], { input }],
+          queryFn: async () => {
+            throw new Error(`ADR not mocked: ${input.adrId}`)
+          },
+        }),
+      },
+    },
     workspace: {
       list: {
         queryOptions: () => ({
@@ -93,6 +124,14 @@ vi.mock('@/shared/api', () => ({
       removePat: async () => {
         throw new Error('not mocked')
       },
+    },
+    adr: {
+      setDirectory: async ({ input }: { input: { id: string } }) => ({
+        workspaceId: input.id,
+        configuredDirectory: null,
+        detectedDirectory: 'docs/adr',
+        directory: 'docs/adr',
+      }),
     },
     workspace: {
       register: async () => {
