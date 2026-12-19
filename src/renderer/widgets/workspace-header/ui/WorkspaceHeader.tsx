@@ -1,6 +1,6 @@
 import type { Workspace } from '@shared-contracts/domain'
 import { ArrowLeft, FolderGit2, GitBranch, Settings } from 'lucide-react'
-import { getWorkspaceDisplayName } from '@/entities/workspace'
+import { AelStatusPill, type AelStatusSummary, getWorkspaceDisplayName } from '@/entities/workspace'
 import { type WorkbenchMode, WorkbenchModeSwitch } from '@/features/switch-workbench-mode'
 import { useUIEnv } from '@/shared/config'
 
@@ -10,6 +10,7 @@ export interface WorkspaceHeaderProps {
   branchLoading?: boolean | undefined
   watcherConnected?: boolean | undefined
   adrDirectory?: string | null | undefined
+  aelStatus?: AelStatusSummary | undefined
   mode: WorkbenchMode
   onModeChange: (mode: WorkbenchMode) => void
   onGoHome: () => void
@@ -22,6 +23,7 @@ export function WorkspaceHeader({
   branchLoading = false,
   watcherConnected = false,
   adrDirectory = null,
+  aelStatus,
   mode,
   onModeChange,
   onGoHome,
@@ -86,6 +88,8 @@ export function WorkspaceHeader({
             {branchLabel}
           </span>
         </div>
+
+        {aelStatus && <AelStatusPill status={aelStatus} testId="workspace-ael-status" />}
 
         {watcherConnected && (
           <span

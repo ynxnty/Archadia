@@ -10,6 +10,7 @@ const {
   updatesQueryOptions,
   authStatusQueryOptions,
   openPullRequestCountsQueryOptions,
+  aelStatusQueryOptions,
   listQueryOptions,
   listWorkspaces,
   refreshUpdateResult,
@@ -48,6 +49,19 @@ const {
     openPullRequestCountsQueryOptions: vi.fn(() => ({
       queryKey: ['github', 'openPullRequestCounts'],
       queryFn: async () => [{ workspaceId: 'ws-1', openPullRequestCount: 4 }],
+    })),
+    aelStatusQueryOptions: vi.fn(({ input }: { input: { id: string } }) => ({
+      queryKey: ['ael', 'status', input.id],
+      queryFn: async () => ({
+        workspaceId: input.id,
+        status: input.id === 'ws-1' ? ('valid' as const) : ('violations' as const),
+        violationCount: input.id === 'ws-1' ? 0 : 2,
+        aelVersion: '0.3.0',
+        supportedVersion: '0.3.0',
+        errorCode: null,
+        errorMessage: null,
+        checkedAt: '2026-12-18T00:00:00.000Z',
+      }),
     })),
     listQueryOptions: vi.fn(() => ({
       queryKey: ['workspace', 'list'],
@@ -93,6 +107,11 @@ vi.mock('@/shared/api', () => ({
     github: {
       openPullRequestCounts: {
         queryOptions: openPullRequestCountsQueryOptions,
+      },
+    },
+    ael: {
+      status: {
+        queryOptions: aelStatusQueryOptions,
       },
     },
     workspace: {
@@ -166,6 +185,7 @@ afterEach(() => {
   })
   rpcClient.app.updates.check.mockClear()
   authStatusQueryOptions.mockClear()
+  aelStatusQueryOptions.mockClear()
   listWorkspaces.mockResolvedValue([])
   rpcClient.workspace.remove.mockClear()
   rpcClient.workspace.register.mockClear()
@@ -249,6 +269,17 @@ describe('HomePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Recent:.*payment-core/ }))
     expect(onOpenWorkspace).toHaveBeenCalledWith(sampleWorkspaces[1])
+  })
+
+  it('shows each workspace AEL Status in the workspace list', async () => {
+    listWorkspaces.mockResolvedValue(sampleWorkspaces)
+    renderHome()
+
+    await expect(screen.findByTestId('workspace-ael-status-ws-1')).resolves.toHaveProperty(
+      'textContent',
+      'Valid',
+    )
+    expect(screen.getByTestId('workspace-ael-status-ws-2').textContent).toBe('2 violations')
   })
 
   it('opens the workspace picker from the open action', async () => {

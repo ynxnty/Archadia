@@ -1,9 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
-const { branchKey, aelKey } = vi.hoisted(() => ({
+const { branchKey, aelKey, aelStatusKey } = vi.hoisted(() => ({
   branchKey: vi.fn((input: { id: string }) => ['orpc', 'workspace', 'currentBranch', input.id]),
   aelKey: vi.fn((input: { id: string }) => ['orpc', 'ael', 'spec', input.id]),
+  aelStatusKey: vi.fn((input: { id: string }) => ['orpc', 'ael', 'status', input.id]),
 }))
 
 vi.mock('./index', () => ({
@@ -17,6 +18,9 @@ vi.mock('./index', () => ({
     ael: {
       spec: {
         queryKey: ({ input }: { input: { id: string } }) => aelKey(input),
+      },
+      status: {
+        queryKey: ({ input }: { input: { id: string } }) => aelStatusKey(input),
       },
     },
   },
@@ -40,12 +44,15 @@ describe('workspace watch query invalidation', () => {
     })
   })
 
-  it('invalidates the AEL spec query on ael events', () => {
+  it('invalidates the AEL spec and status queries on ael events', () => {
     const queryClient = createQueryClient()
     invalidateQueriesForWorkspaceEvent(queryClient, 'ws-1', 'ael')
 
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['orpc', 'ael', 'spec', 'ws-1'],
+    })
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['orpc', 'ael', 'status', 'ws-1'],
     })
   })
 

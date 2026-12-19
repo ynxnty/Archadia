@@ -192,6 +192,30 @@ describe('workspace watcher service', () => {
     await expect(nextStream.next()).resolves.toMatchObject({ done: true })
   })
 
+  it('waits for async event listeners before forwarding the event', async () => {
+    const source = createFakeSource()
+    const order: string[] = []
+    const service = createWorkspaceWatcherService({
+      findWorkspace: () => workspace('ws-1', '/repos/one'),
+      watchWorkspace: source.watchWorkspace,
+      onEvent: async () => {
+        await Promise.resolve()
+        order.push('listener')
+      },
+    })
+
+    const stream = await service.watch('ws-1')
+    source.sessions[0]?.push('ael')
+
+    await expect(stream.next()).resolves.toEqual({
+      value: { workspaceId: 'ws-1', kind: 'ael' },
+      done: false,
+    })
+    expect(order).toEqual(['listener'])
+
+    await stream.return?.()
+  })
+
   it('throws WorkspaceNotFoundError before opening a stream for unknown workspaces', async () => {
     const source = createFakeSource()
     const service = createWorkspaceWatcherService({
