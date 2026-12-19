@@ -1,10 +1,17 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
-const { branchKey, aelKey, aelStatusKey } = vi.hoisted(() => ({
+const { branchKey, aelKey, aelStatusKey, graphLayoutKey } = vi.hoisted(() => ({
   branchKey: vi.fn((input: { id: string }) => ['orpc', 'workspace', 'currentBranch', input.id]),
   aelKey: vi.fn((input: { id: string }) => ['orpc', 'ael', 'spec', input.id]),
   aelStatusKey: vi.fn((input: { id: string }) => ['orpc', 'ael', 'status', input.id]),
+  graphLayoutKey: vi.fn((input: { id: string; mode: string }) => [
+    'orpc',
+    'graph',
+    'layout',
+    input.id,
+    input.mode,
+  ]),
 }))
 
 vi.mock('./index', () => ({
@@ -21,6 +28,11 @@ vi.mock('./index', () => ({
       },
       status: {
         queryKey: ({ input }: { input: { id: string } }) => aelStatusKey(input),
+      },
+    },
+    graph: {
+      layout: {
+        queryKey: ({ input }: { input: { id: string; mode: string } }) => graphLayoutKey(input),
       },
     },
   },
@@ -53,6 +65,9 @@ describe('workspace watch query invalidation', () => {
     })
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['orpc', 'ael', 'status', 'ws-1'],
+    })
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['orpc', 'graph', 'layout', 'ws-1', 'architecture'],
     })
   })
 

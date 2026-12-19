@@ -1,0 +1,375 @@
+import '@xyflow/react/dist/style.css'
+import type { GraphLayoutResult } from '@shared-contracts/domain'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  applyNodeChanges,
+  type EdgeTypes,
+  MarkerType,
+  type NodeTypes,
+  type OnNodesChange,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  useViewport,
+} from '@xyflow/react'
+import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ArchNodeCardData, buildArchNodeCardDataMap } from '@/entities/arch-node'
+import { orpc, rpcClient } from '@/shared/api'
+import { useUIEnv } from '@/shared/config'
+import { useArchitectureCanvasStore } from '../model/architecture-canvas-store'
+import { ArchitectureEdge, type ArchitectureFlowEdge } from './ArchitectureEdge'
+import { type ArchitectureFlowNode, ArchitectureNode } from './ArchitectureNode'
+import { CanvasStatePanel } from './CanvasStatePanel'
+
+const NODE_TYPES = { architecture: ArchitectureNode } satisfies NodeTypes
+const EDGE_TYPES = { architecture: ArchitectureEdge } satisfies EdgeTypes
+
+function buildFlowNodes(
+  layout: GraphLayoutResult,
+  nodeDataById: ReadonlyMap<string, ArchNodeCardData>,
+  selectedComponentId: string | null,
+): ArchitectureFlowNode[] {
+  return layout.nodes.map((node) => {
+    const archNode = nodeDataById.get(node.componentId) ?? {
+      id: node.componentId,
+      label: node.componentId,
+      type: 'COMPONENT',
+      icon: 'parser',
+      iconGradient: 'from-[#2B8B84] to-[#243D78]',
+      tech: node.componentId,
+      pathGlob: '',
+      footerLeft: '',
+      footerRight: '',
+    }
+    return {
+      id: node.componentId,
+      type: 'architecture',
+      position: { x: node.x, y: node.y },
+      style: { width: node.width, height: node.height },
+      data: {
+        archNode,
+        selected: node.componentId === selectedComponentId,
+      },
+    }
+  })
+}
+
+function CanvasControls({ onResetPositions }: { onResetPositions: () => Promise<unknown> }) {
+  const { isDark } = useUIEnv()
+  const { zoomIn, zoomOut, fitView } = useReactFlow()
+  const { zoom } = useViewport()
+  const panelClass = isDark
+    ? 'bg-[#080C12]/88 border-white/[0.07] text-[#E8F6FA] shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+    : 'bg-white/85 border-slate-200/80 text-slate-600'
+  const buttonClass = `p-1.5 rounded-lg cursor-pointer ${isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`
+
+  return (
+    <div
+      className={`absolute bottom-4 left-4 z-20 inline-flex items-center gap-0.5 p-1 rounded-xl backdrop-blur-xl border shadow-sm tabular-nums-strict ${panelClass}`}
+    >
+      <button
+        type="button"
+        onClick={() => zoomOut({ duration: 150 })}
+        className={buttonClass}
+        title="Zoom Out"
+        aria-label="Zoom Out"
+      >
+        <Minus className="w-3.5 h-3.5" />
+      </button>
+      <span data-testid="canvas-zoom-percent" className="px-2 text-[10.5px] font-semibold">
+        {Math.round(zoom * 100)}%
+      </span>
+      <button
+        type="button"
+        onClick={() => zoomIn({ duration: 150 })}
+        className={buttonClass}
+        title="Zoom In"
+        aria-label="Zoom In"
+      >
+        <Plus className="w-3.5 h-3.5" />
+      </button>
+      <div className={`w-px h-4 mx-0.5 ${isDark ? 'bg-white/[0.07]' : 'bg-slate-200'}`} />
+      <button
+        type="button"
+        onClick={() => {
+          void fitView({ padding: 0.2, maxZoom: 1, duration: 200 })
+        }}
+        className={`px-2 py-1 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+          isDark ? 'hover:bg-white/10 text-[#BBE9F4]' : 'hover:bg-slate-100 text-[#2B8B84]'
+        }`}
+        title="Fit Entire Graph to Viewport"
+      >
+        <Maximize2 className="w-3 h-3" />
+        Fit View
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          void onResetPositions().then(() => fitView({ padding: 0.2, maxZoom: 1, duration: 200 }))
+        }}
+        className={buttonClass}
+        title="Reset Node Positions"
+        aria-label="Reset Node Positions"
+      >
+        <RotateCcw className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  )
+}
+
+function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
+  const { isDark } = useUIEnv()
+  const queryClient = useQueryClient()
+  const layoutInput = useMemo(
+    () => ({ id: workspaceId, mode: 'architecture' as const }),
+    [workspaceId],
+  )
+  const specQuery = useQuery(orpc.ael.spec.queryOptions({ input: { id: workspaceId } }))
+  const layoutQuery = useQuery({
+    ...orpc.graph.layout.queryOptions({ input: layoutInput }),
+    enabled: specQuery.data?.status === 'ready',
+  })
+  const selectedComponentId = useArchitectureCanvasStore((state) => state.selectedComponentId)
+  const selectComponent = useArchitectureCanvasStore((state) => state.selectComponent)
+  const clearSelection = useArchitectureCanvasStore((state) => state.clearSelection)
+  const viewport = useArchitectureCanvasStore((state) => state.viewport)
+  const setViewport = useArchitectureCanvasStore((state) => state.setViewport)
+
+  const [nodes, setNodes] = useState<ArchitectureFlowNode[]>([])
+
+  const layoutQueryKey = orpc.graph.layout.queryOptions({ input: layoutInput }).queryKey
+  const setPositionMutation = useMutation({
+    mutationFn: (input: { componentId: string; x: number; y: number }) =>
+      rpcClient.graph.setNodePosition({
+        id: workspaceId,
+        mode: 'architecture',
+        componentId: input.componentId,
+        x: input.x,
+        y: input.y,
+      }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(layoutQueryKey, result)
+    },
+  })
+  const resetPositionsMutation = useMutation({
+    mutationFn: () => rpcClient.graph.resetNodePositions({ id: workspaceId, mode: 'architecture' }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(layoutQueryKey, result)
+    },
+  })
+
+  useEffect(() => {
+    if (workspaceId) {
+      clearSelection()
+    }
+  }, [clearSelection, workspaceId])
+
+  const spec = specQuery.data
+  const snapshot = spec?.status === 'ready' ? spec.snapshot : null
+  const nodeDataById = useMemo(
+    () => (snapshot ? buildArchNodeCardDataMap(snapshot) : new Map<string, ArchNodeCardData>()),
+    [snapshot],
+  )
+
+  useEffect(() => {
+    if (!layoutQuery.data) {
+      setNodes([])
+      return
+    }
+    const selected = useArchitectureCanvasStore.getState().selectedComponentId
+    setNodes(buildFlowNodes(layoutQuery.data, nodeDataById, selected))
+  }, [layoutQuery.data, nodeDataById])
+
+  useEffect(() => {
+    setNodes((current) =>
+      current.map((node) =>
+        node.data.selected === (node.id === selectedComponentId)
+          ? node
+          : {
+              ...node,
+              data: { ...node.data, selected: node.id === selectedComponentId },
+            },
+      ),
+    )
+  }, [selectedComponentId])
+
+  const handleNodesChange = useCallback<OnNodesChange<ArchitectureFlowNode>>((changes) => {
+    setNodes((current) => applyNodeChanges(changes, current))
+  }, [])
+
+  const edges = useMemo<ArchitectureFlowEdge[]>(() => {
+    if (!layoutQuery.data) {
+      return []
+    }
+    const stroke = isDark ? '#2A425E' : '#94A3B8'
+    return layoutQuery.data.edges.map((edge) => ({
+      id: edge.id,
+      type: 'architecture',
+      source: edge.sourceComponentId,
+      target: edge.targetComponentId,
+      data: { points: edge.points, variant: 'architecture' },
+      style: { stroke, strokeWidth: 1.75 },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: stroke,
+        width: 14,
+        height: 14,
+      },
+    }))
+  }, [layoutQuery.data, isDark])
+
+  if (specQuery.isPending) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <div
+          className={`text-[11px] font-semibold ${isDark ? 'text-[#8FAAB8]' : 'text-slate-500'}`}
+        >
+          Loading AEL Spec…
+        </div>
+      </div>
+    )
+  }
+
+  if (spec?.status !== 'ready') {
+    const status = spec?.status ?? 'cli-error'
+    if (status === 'no-spec') {
+      return (
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <CanvasStatePanel
+            eyebrow="Workspace · AEL"
+            title="AEL Spec がありません"
+            description="この Workspace には AEL Spec がありません。アーキテクチャ図と PR の影響判定は利用できませんが、Issue / PR と ADR の閲覧はそのまま使えます。"
+            details={['.ael/ not found']}
+          />
+        </div>
+      )
+    }
+    if (status === 'unsupported-version') {
+      return (
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <CanvasStatePanel
+            tone="warning"
+            eyebrow="Workspace · AEL Version"
+            title="サポート外の AEL バージョン"
+            description="この Workspace の Spec は同梱 CLI より新しい AEL 構文を使っています。版が固定されているため、図を部分的に描かず Workspace 単位のエラーとして表示します。"
+            details={[
+              `aelVersion: ${spec?.aelVersion ?? 'unknown'}`,
+              `supportedVersion: ${spec?.supportedVersion ?? 'unknown'}`,
+            ]}
+          />
+        </div>
+      )
+    }
+    if (status === 'validation-failed') {
+      return (
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <CanvasStatePanel
+            tone="error"
+            eyebrow="Workspace · AEL Validation"
+            title="AEL Spec の検証に失敗しました"
+            description={spec?.errorMessage ?? 'AEL CLI の出力を検証できませんでした。'}
+            details={[spec?.errorCode ?? 'AEL_VALIDATION_FAILED']}
+          />
+        </div>
+      )
+    }
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <CanvasStatePanel
+          tone="error"
+          eyebrow="Workspace · AEL Error"
+          title="AEL Spec を読み込めませんでした"
+          description={spec?.errorMessage ?? 'AEL CLI の実行に失敗しました。'}
+          details={[spec?.errorCode ?? 'AEL_CLI_ERROR']}
+        />
+      </div>
+    )
+  }
+
+  if (layoutQuery.isPending) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <div
+          className={`text-[11px] font-semibold ${isDark ? 'text-[#8FAAB8]' : 'text-slate-500'}`}
+        >
+          Computing architecture layout…
+        </div>
+      </div>
+    )
+  }
+
+  if (layoutQuery.isError) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <CanvasStatePanel
+          tone="error"
+          eyebrow="Workspace · Layout"
+          title="レイアウトを計算できませんでした"
+          description="アーキテクチャ図のレイアウト計算に失敗しました。"
+        />
+      </div>
+    )
+  }
+
+  if (!layoutQuery.data || layoutQuery.data.nodes.length === 0) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <CanvasStatePanel
+          eyebrow="Workspace · Architecture"
+          title="Component がありません"
+          description="この AEL Spec には Component が定義されていません。"
+          details={['components: []']}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative h-full w-full">
+      <ReactFlow<ArchitectureFlowNode, ArchitectureFlowEdge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        onNodesChange={handleNodesChange}
+        onNodeClick={(_event, node) => selectComponent(node.id)}
+        onPaneClick={clearSelection}
+        onNodeDragStop={(_event, node) => {
+          setPositionMutation.mutate({
+            componentId: node.id,
+            x: Math.round(node.position.x),
+            y: Math.round(node.position.y),
+          })
+        }}
+        onMoveEnd={(_event, nextViewport) => setViewport(nextViewport)}
+        {...(viewport ? { defaultViewport: viewport } : {})}
+        fitView={viewport === null}
+        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+        minZoom={0.25}
+        maxZoom={2.2}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        proOptions={{ hideAttribution: true }}
+        className={isDark ? 'archadia-flow-dark' : 'archadia-flow-light'}
+        style={{ background: 'transparent' }}
+      >
+        <CanvasControls onResetPositions={() => resetPositionsMutation.mutateAsync()} />
+      </ReactFlow>
+    </div>
+  )
+}
+
+export interface ArchitectureCanvasProps {
+  workspaceId: string
+}
+
+export function ArchitectureCanvas({ workspaceId }: ArchitectureCanvasProps) {
+  return (
+    <div className="relative flex-1 min-h-0">
+      <ReactFlowProvider>
+        <ArchitectureCanvasContent workspaceId={workspaceId} />
+      </ReactFlowProvider>
+    </div>
+  )
+}

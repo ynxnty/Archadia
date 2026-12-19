@@ -81,6 +81,21 @@ vi.mock('@/shared/api', () => ({
       },
     },
     ael: {
+      spec: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['ael', 'spec'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            status: 'no-spec' as const,
+            aelVersion: null,
+            supportedVersion: '0.3.0',
+            errorCode: null,
+            errorMessage: null,
+            loadedAt: '2026-12-18T00:00:00.000Z',
+            snapshot: null,
+          }),
+        }),
+      },
       status: {
         queryOptions: ({ input }: { input: { id: string } }) => ({
           queryKey: [['ael', 'status'], { input }],
@@ -93,6 +108,21 @@ vi.mock('@/shared/api', () => ({
             errorCode: null,
             errorMessage: null,
             checkedAt: '2026-12-18T00:00:00.000Z',
+          }),
+        }),
+      },
+    },
+    graph: {
+      layout: {
+        queryOptions: ({ input }: { input: { id: string; mode: string } }) => ({
+          queryKey: [['graph', 'layout'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            mode: input.mode,
+            graphHash: '0'.repeat(64),
+            hasFlow: false,
+            nodes: [],
+            edges: [],
           }),
         }),
       },
