@@ -38,6 +38,14 @@ export const graphLayoutInputSchema = z.strictObject({
   mode: z.enum(GRAPH_LAYOUT_MODES),
 })
 
+export const setNodePositionInputSchema = z.strictObject({
+  id: z.string().min(1),
+  mode: z.enum(GRAPH_LAYOUT_MODES),
+  componentId: z.string().min(1),
+  x: z.number().finite(),
+  y: z.number().finite(),
+})
+
 export const graphLayoutComputationInputSchema = z.strictObject({
   components: z.array(
     z.strictObject({

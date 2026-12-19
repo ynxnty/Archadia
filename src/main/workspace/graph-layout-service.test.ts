@@ -2,6 +2,8 @@ import type { AelSpecView, GraphLayoutComputation } from '@shared-contracts/doma
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createInMemoryDatabase } from '../db/database'
 import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
+import { createNodePositionRepository } from '../db/repositories/node-positions'
+import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createGraphLayoutService, layoutInputHash, toLayoutInput } from './graph-layout-service'
 
 const openDatabases: Array<{ close: () => void }> = []
@@ -77,13 +79,24 @@ function fakeComputation(input: Parameters<typeof layoutInputHash>[0]): GraphLay
 function setup() {
   const database = createInMemoryDatabase()
   openDatabases.push(database)
+  createWorkspaceRepository(database.db).create({
+    id: 'workspace-1',
+    localPath: '/tmp/archadia-layout',
+    name: 'archadia',
+    owner: null,
+    issueIntegrationEnabled: false,
+    createdAt: '2026-12-18T00:00:00.000Z',
+    lastOpenedAt: '2026-12-18T00:00:00.000Z',
+  })
   const repository = createGraphLayoutCacheRepository(database.db)
+  const nodePositions = createNodePositionRepository(database.db)
   const computeLayout = vi.fn(async (input: Parameters<typeof layoutInputHash>[0]) =>
     fakeComputation(input),
   )
   let spec = specView(['renderer_fsd', 'orpc_bridge'])
   const service = createGraphLayoutService({
     repository,
+    nodePositions,
     getSpec: async () => spec,
     computeLayout,
     now: () => new Date('2026-12-18T12:00:00.000Z'),
@@ -91,6 +104,7 @@ function setup() {
   return {
     database,
     repository,
+    nodePositions,
     computeLayout,
     service,
     setSpec: (next: AelSpecView) => {
@@ -115,6 +129,7 @@ describe('graph layout service and cache', () => {
 
     const reloaded = createGraphLayoutService({
       repository: createGraphLayoutCacheRepository(database.db),
+      nodePositions: createNodePositionRepository(database.db),
       getSpec: async () => specView(['renderer_fsd', 'orpc_bridge']),
       computeLayout,
     })
@@ -155,5 +170,67 @@ describe('graph layout service and cache', () => {
       edges: [],
     })
     expect(computeLayout).not.toHaveBeenCalled()
+  })
+
+  it('overlays saved drag positions on the layout and clears them on reset', async () => {
+    const { service, nodePositions } = setup()
+    const initial = await service.layout('workspace-1', 'architecture')
+    const initialBridge = initial.nodes.find((node) => node.componentId === 'orpc_bridge')
+
+    const saved = await service.setNodePosition({
+      workspaceId: 'workspace-1',
+      mode: 'architecture',
+      componentId: 'orpc_bridge',
+      x: 777,
+      y: 333,
+    })
+    expect(saved.nodes.find((node) => node.componentId === 'orpc_bridge')).toMatchObject({
+      x: 777,
+      y: 333,
+    })
+    expect(saved.nodes.find((node) => node.componentId === 'renderer_fsd')).toMatchObject(
+      initial.nodes.find((node) => node.componentId === 'renderer_fsd') ?? {},
+    )
+
+    const reloaded = await service.layout('workspace-1', 'architecture')
+    expect(reloaded.nodes.find((node) => node.componentId === 'orpc_bridge')).toMatchObject({
+      x: 777,
+      y: 333,
+    })
+
+    await service.resetNodePositions('workspace-1', 'architecture')
+    expect(nodePositions.list('workspace-1', 'architecture')).toEqual([])
+    const reset = await service.layout('workspace-1', 'architecture')
+    expect(reset.nodes.find((node) => node.componentId === 'orpc_bridge')).toMatchObject({
+      x: initialBridge?.x ?? 0,
+      y: initialBridge?.y ?? 0,
+    })
+  })
+
+  it('keeps positions for remaining ids and ignores removed ids when the spec changes', async () => {
+    const { service, nodePositions, setSpec } = setup()
+    await service.setNodePosition({
+      workspaceId: 'workspace-1',
+      mode: 'architecture',
+      componentId: 'renderer_fsd',
+      x: 500,
+      y: 400,
+    })
+
+    setSpec(specView(['orpc_bridge']))
+    const changed = await service.layout('workspace-1', 'architecture')
+    expect(changed.nodes.map((node) => node.componentId)).toEqual(['orpc_bridge'])
+    expect(nodePositions.list('workspace-1', 'architecture')).toContainEqual({
+      componentId: 'renderer_fsd',
+      x: 500,
+      y: 400,
+    })
+
+    setSpec(specView(['renderer_fsd', 'orpc_bridge']))
+    const restored = await service.layout('workspace-1', 'architecture')
+    expect(restored.nodes.find((node) => node.componentId === 'renderer_fsd')).toMatchObject({
+      x: 500,
+      y: 400,
+    })
   })
 })

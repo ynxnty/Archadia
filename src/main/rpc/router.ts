@@ -85,6 +85,7 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         const removed = dependencies.workspaceService.remove(input.id)
         if (removed) {
           await dependencies.workspaceWatcherService?.stop(input.id)
+          dependencies.graphLayoutService?.clearWorkspacePositions(input.id)
         }
         return { removed }
       }),
@@ -402,6 +403,44 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
         try {
           return await dependencies.graphLayoutService.layout(input.id, input.mode)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      setNodePosition: os.graph.setNodePosition.handler(async ({ input, errors }) => {
+        if (!dependencies.graphLayoutService) {
+          throw new Error('Graph layout service is not configured')
+        }
+        try {
+          return await dependencies.graphLayoutService.setNodePosition({
+            workspaceId: input.id,
+            mode: input.mode,
+            componentId: input.componentId,
+            x: input.x,
+            y: input.y,
+          })
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      resetNodePositions: os.graph.resetNodePositions.handler(async ({ input, errors }) => {
+        if (!dependencies.graphLayoutService) {
+          throw new Error('Graph layout service is not configured')
+        }
+        try {
+          return await dependencies.graphLayoutService.resetNodePositions(input.id, input.mode)
         } catch (error) {
           if (error instanceof WorkspaceNotFoundError) {
             throw errors.WORKSPACE_NOT_FOUND({

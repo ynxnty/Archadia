@@ -8,15 +8,26 @@ import {
   type GraphLayoutResult,
 } from '@shared-contracts/domain'
 import type { GraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
+import type { NodePositionRepository } from '../db/repositories/node-positions'
 
 export const GRAPH_LAYOUT_CACHE_VERSION = GRAPH_LAYOUT_ENGINE
 
 export interface GraphLayoutService {
   layout: (workspaceId: string, mode: GraphLayoutMode) => Promise<GraphLayoutResult>
+  setNodePosition: (input: {
+    workspaceId: string
+    mode: GraphLayoutMode
+    componentId: string
+    x: number
+    y: number
+  }) => Promise<GraphLayoutResult>
+  resetNodePositions: (workspaceId: string, mode: GraphLayoutMode) => Promise<GraphLayoutResult>
+  clearWorkspacePositions: (workspaceId: string) => void
 }
 
 export interface GraphLayoutServiceDependencies {
   repository: GraphLayoutCacheRepository
+  nodePositions: NodePositionRepository
   getSpec: (workspaceId: string) => Promise<AelSpecView>
   computeLayout: (input: GraphLayoutComputationInput) => Promise<GraphLayoutComputation>
   now?: () => Date
@@ -66,28 +77,63 @@ export function layoutInputHash(input: GraphLayoutComputationInput, mode: GraphL
   return createHash('sha256').update(canonical).digest('hex')
 }
 
+export function applyNodePositions(
+  computation: GraphLayoutComputation,
+  positions: ReadonlyMap<string, { x: number; y: number }>,
+): GraphLayoutComputation {
+  if (positions.size === 0) {
+    return computation
+  }
+  return {
+    nodes: computation.nodes.map((node) => {
+      const position = positions.get(node.componentId)
+      return position ? { ...node, x: position.x, y: position.y } : node
+    }),
+    edges: computation.edges,
+  }
+}
+
 export function createGraphLayoutService(
   dependencies: GraphLayoutServiceDependencies,
 ): GraphLayoutService {
   const now = dependencies.now ?? (() => new Date())
 
-  return {
-    layout: async (workspaceId, mode) => {
-      const spec = await dependencies.getSpec(workspaceId)
-      const input = toLayoutInput(spec)
-      const graphHash = layoutInputHash(input, mode)
+  async function layout(workspaceId: string, mode: GraphLayoutMode): Promise<GraphLayoutResult> {
+    const spec = await dependencies.getSpec(workspaceId)
+    const input = toLayoutInput(spec)
+    const graphHash = layoutInputHash(input, mode)
 
-      const cached = dependencies.repository.get(graphHash)
-      if (cached) {
-        return { workspaceId, mode, graphHash, ...cached }
-      }
-
-      const computed =
+    let computed = dependencies.repository.get(graphHash)
+    if (!computed) {
+      computed =
         input.components.length === 0
           ? { nodes: [], edges: [] }
           : await dependencies.computeLayout(input)
       dependencies.repository.save(graphHash, mode, computed, now().toISOString())
-      return { workspaceId, mode, graphHash, ...computed }
+    }
+
+    const positions = new Map(
+      dependencies.nodePositions
+        .list(workspaceId, mode)
+        .map((position) => [position.componentId, { x: position.x, y: position.y }]),
+    )
+    return { workspaceId, mode, graphHash, ...applyNodePositions(computed, positions) }
+  }
+
+  return {
+    layout,
+    setNodePosition: async ({ workspaceId, mode, componentId, x, y }) => {
+      await dependencies.getSpec(workspaceId)
+      dependencies.nodePositions.set(workspaceId, mode, componentId, x, y, now().toISOString())
+      return layout(workspaceId, mode)
+    },
+    resetNodePositions: async (workspaceId, mode) => {
+      await dependencies.getSpec(workspaceId)
+      dependencies.nodePositions.clear(workspaceId, mode)
+      return layout(workspaceId, mode)
+    },
+    clearWorkspacePositions: (workspaceId) => {
+      dependencies.nodePositions.clearWorkspace(workspaceId)
     },
   }
 }
