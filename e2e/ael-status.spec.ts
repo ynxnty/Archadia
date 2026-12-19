@@ -26,6 +26,7 @@ const validAelFiles = {
 
 test('shows AEL Status on home and header and updates it when a fixture violation is added', async () => {
   const fixture = createGitFixture({ copyAel: false, files: validAelFiles })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -62,6 +63,12 @@ test('shows AEL Status on home and header and updates it when a fixture violatio
     await window.getByRole('button', { name: 'Return to Home Screen' }).click()
     await expect(window.getByRole('heading', { name: 'Archadia' })).toBeVisible()
     await expect(homeStatus).toHaveText('1 violation', { timeout: 15_000 })
+
+    expect(fixture.snapshot()).toMatchObject({
+      head: before.head,
+      status: ' M .ael/system.k\n',
+      staged: '',
+    })
   } finally {
     await archadia.close()
     fixture.dispose()

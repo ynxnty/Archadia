@@ -21,6 +21,7 @@ test('shows the Split-Pane IDE explorer, detail viewer, split presets, collapse,
     },
   })
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
 
   try {
@@ -141,6 +142,8 @@ test('shows the Split-Pane IDE explorer, detail viewer, split presets, collapse,
     await expect(window.getByTestId('canvas-zoom-percent')).toHaveText(spatialZoom ?? '')
     await window.getByRole('button', { name: 'Split-Pane IDE' }).click()
     await expect(window.getByTestId('canvas-zoom-percent')).toHaveText(ideZoom ?? '')
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     await mock.close()
@@ -150,6 +153,7 @@ test('shows the Split-Pane IDE explorer, detail viewer, split presets, collapse,
 
 test('Split-Pane IDE works without GitHub auth and has no horizontal overflow for long ADR paths', async () => {
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -174,6 +178,8 @@ test('Split-Pane IDE works without GitHub auth and has no horizontal overflow fo
       (element) => element.scrollWidth - element.clientWidth,
     )
     expect(overflow).toBeLessThanOrEqual(1)
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

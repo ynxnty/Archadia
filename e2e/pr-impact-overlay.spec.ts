@@ -33,6 +33,7 @@ test('selecting a PR in the impact dropdown highlights components and edges', as
     },
   })
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
 
   try {
@@ -128,6 +129,8 @@ test('selecting a PR in the impact dropdown highlights components and edges', as
         .first(),
     ).toHaveAttribute('data-impacted', 'false')
     await expect(window.getByTestId('impact-particle-renderer_fsd->orpc_bridge')).toHaveCount(0)
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     await mock.close()

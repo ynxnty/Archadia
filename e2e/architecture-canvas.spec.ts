@@ -3,6 +3,7 @@ import { createGitFixture, launchArchadia, stubOpenDialog } from './fixtures'
 
 test('renders the AEL architecture diagram on the spatial canvas and selects nodes', async () => {
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -50,6 +51,8 @@ test('renders the AEL architecture diagram on the spatial canvas and selects nod
 
     await rendererNode.click()
     await expect(window.getByTestId('component-inspector')).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()
@@ -58,6 +61,7 @@ test('renders the AEL architecture diagram on the spatial canvas and selects nod
 
 test('shows the AEL introduction empty state when the workspace has no .ael directory', async () => {
   const fixture = createGitFixture({ copyAel: false })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -79,6 +83,8 @@ test('shows the AEL introduction empty state when the workspace has no .ael dire
       'AEL Spec がありません',
       { timeout: 15_000 },
     )
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

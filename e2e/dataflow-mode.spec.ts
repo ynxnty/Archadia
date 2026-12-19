@@ -19,6 +19,7 @@ async function openRegisteredWorkspace(
 
 test('switches between Architecture and Data Flow diagrams with the mode switch', async () => {
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -44,6 +45,8 @@ test('switches between Architecture and Data Flow diagrams with the mode switch'
     await architectureButton.click()
     await expect(architectureButton).toHaveAttribute('aria-pressed', 'true')
     await expect(window.getByTestId('arch-node-ael_runner')).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()
@@ -52,6 +55,7 @@ test('switches between Architecture and Data Flow diagrams with the mode switch'
 
 test('shows the Data Flow empty state when the AEL Spec has no Flow and can switch back', async () => {
   const fixture = createGitFixture({ omitFlows: true })
+  const before = fixture.snapshot()
   const archadia = await launchArchadia()
 
   try {
@@ -69,6 +73,8 @@ test('shows the Data Flow empty state when the AEL Spec has no Flow and can swit
 
     await expect(window.getByTestId('arch-node-renderer_fsd')).toBeVisible()
     await expect(window.getByTestId('arch-node-ael_runner')).toBeVisible()
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

@@ -16,6 +16,7 @@ test('opens PR and Issue details, shows the file limit warning, and deep-links t
     },
   })
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
 
   try {
@@ -88,6 +89,8 @@ test('opens PR and Issue details, shows the file limit warning, and deep-links t
         'https://github.com/archadia-fixture/archadia-fixture/pull/2/files',
         'https://github.com/archadia-fixture/archadia-fixture/issues/1',
       ])
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     await mock.close()

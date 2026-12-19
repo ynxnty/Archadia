@@ -10,6 +10,7 @@ function normalizePath(value: string | null): string {
 
 test('persists a dragged node position across restarts, reroutes its edges, and resets to auto layout', async () => {
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const userDataDir = mkdtempSync(join(tmpdir(), 'archadia-node-drag-e2e-'))
   let archadia = await launchArchadia({ userDataDir })
 
@@ -85,6 +86,8 @@ test('persists a dragged node position across restarts, reroutes its edges, and 
     await expect
       .poll(async () => normalizePath(await reloadedEdgePath.getAttribute('d')))
       .toBe(normalizePath(initialPath))
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     fixture.dispose()

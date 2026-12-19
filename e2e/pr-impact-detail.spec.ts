@@ -26,6 +26,7 @@ test('shows impacted components, mapped changed files, and unmapped files in PR 
     },
   })
   const fixture = createGitFixture()
+  const before = fixture.snapshot()
   const archadia = await launchArchadia({ env: mock.env() })
 
   try {
@@ -71,6 +72,8 @@ test('shows impacted components, mapped changed files, and unmapped files in PR 
     const unmappedRow = prDetail.getByTestId('pr-unmapped-file-README.md')
     await expect(unmappedRow).toContainText('README.md')
     await expect(unmappedRow).toContainText('Unmapped')
+
+    expect(fixture.snapshot()).toEqual(before)
   } finally {
     await archadia.close()
     await mock.close()
