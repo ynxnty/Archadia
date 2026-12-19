@@ -2,11 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { UnauthenticatedIssuePrNotice } from '@/features/manage-github-auth'
+import { AdrDirectorySettings } from '@/features/override-adr-directory'
 import type { WorkbenchMode } from '@/features/switch-workbench-mode'
 import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { SpatialCanvas } from '@/widgets/spatial-canvas'
 import { SplitPaneIde } from '@/widgets/split-pane-ide'
+import {
+  AdrDetailModal,
+  type WorkspaceDrawerKind,
+  WorkspaceDrawers,
+} from '@/widgets/workspace-drawers'
 import { WorkspaceHeader } from '@/widgets/workspace-header'
 
 export interface WorkspaceCockpitPageProps {
@@ -17,6 +23,9 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
   const { isDark } = useUIEnv()
   const navigate = useNavigate()
   const [mode, setMode] = useState<WorkbenchMode>('spatial')
+  const [activeDrawer, setActiveDrawer] = useState<WorkspaceDrawerKind | null>(null)
+  const [selectedAdrId, setSelectedAdrId] = useState<string | null>(null)
+  const [adrSettingsOpen, setAdrSettingsOpen] = useState(false)
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
   const workspace = workspacesQuery.data?.find((entry) => entry.id === workspaceId)
   const branchQuery = useQuery({
@@ -24,6 +33,10 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
     enabled: workspace !== undefined,
   })
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
+  const adrDirectoryQuery = useQuery({
+    ...orpc.adr.directory.queryOptions({ input: { id: workspaceId } }),
+    enabled: workspace !== undefined,
+  })
   const authStatus = authStatusQuery.data
   const { connected: watcherConnected } = useWorkspaceWatch(workspaceId)
 
@@ -53,14 +66,16 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
         branch={branchQuery.data?.branch ?? null}
         branchLoading={branchQuery.isPending}
         watcherConnected={watcherConnected}
+        adrDirectory={adrDirectoryQuery.data?.directory ?? null}
         mode={mode}
         onModeChange={setMode}
         onGoHome={() => {
           void navigate({ to: '/' })
         }}
+        onOpenAdrSettings={() => setAdrSettingsOpen(true)}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col">
+      <div className="relative flex-1 min-h-0 flex flex-col">
         {authStatus && !authStatus.authenticated && (
           <div className="p-4 pb-0 shrink-0">
             <UnauthenticatedIssuePrNotice
@@ -73,7 +88,27 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
         )}
 
         {mode === 'spatial' ? <SpatialCanvas /> : <SplitPaneIde />}
+
+        <WorkspaceDrawers
+          workspaceId={workspaceId}
+          active={activeDrawer}
+          onActiveChange={setActiveDrawer}
+          onOpenAdr={(adrId) => {
+            setActiveDrawer(null)
+            setSelectedAdrId(adrId)
+          }}
+        />
       </div>
+
+      <AdrDetailModal
+        workspaceId={workspaceId}
+        adrId={selectedAdrId}
+        onClose={() => setSelectedAdrId(null)}
+      />
+
+      {adrSettingsOpen && (
+        <AdrDirectorySettings workspaceId={workspaceId} onClose={() => setAdrSettingsOpen(false)} />
+      )}
     </div>
   )
 }

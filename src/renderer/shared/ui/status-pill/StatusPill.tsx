@@ -4,10 +4,32 @@ export type StatusPillStatus =
   'Open' | 'Draft' | 'Accepted' | 'Proposed' | 'Up to date' | 'Update available' | 'Check failed'
 
 export interface StatusPillProps {
-  status: StatusPillStatus
+  status: StatusPillStatus | (string & {})
 }
 
-const DARK_STYLES: Record<StatusPillStatus, string> = {
+function normalizeStatus(status: string): string {
+  const lowered = status.trim().toLowerCase()
+  switch (lowered) {
+    case 'open':
+      return 'Open'
+    case 'draft':
+      return 'Draft'
+    case 'accepted':
+      return 'Accepted'
+    case 'proposed':
+      return 'Proposed'
+    case 'up to date':
+      return 'Up to date'
+    case 'update available':
+      return 'Update available'
+    case 'check failed':
+      return 'Check failed'
+    default:
+      return status
+  }
+}
+
+const DARK_STYLES: Record<string, string> = {
   Open: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   Draft: 'bg-slate-800 text-slate-300 border-slate-700',
   Accepted: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
@@ -17,7 +39,7 @@ const DARK_STYLES: Record<StatusPillStatus, string> = {
   'Check failed': 'bg-rose-500/15 text-rose-300 border-rose-500/30',
 }
 
-const LIGHT_STYLES: Record<StatusPillStatus, string> = {
+const LIGHT_STYLES: Record<string, string> = {
   Open: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Draft: 'bg-slate-100 text-slate-600 border-slate-200',
   Accepted: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -30,13 +52,14 @@ const LIGHT_STYLES: Record<StatusPillStatus, string> = {
 export function StatusPill({ status }: StatusPillProps) {
   const { isDark } = useUIEnv()
   const styles = isDark ? DARK_STYLES : LIGHT_STYLES
-  const tone = styles[status] ?? styles.Draft
+  const label = normalizeStatus(status)
+  const tone = styles[label] ?? styles.Draft
 
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-semibold uppercase tracking-wider border ${tone}`}
     >
-      {status}
+      {label}
     </span>
   )
 }
