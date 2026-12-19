@@ -10,6 +10,7 @@ import type { GithubSyncService } from '../github/sync/service'
 import type { AuthService } from '../security/auth/service'
 import type { AdrService } from '../workspace/adr-service'
 import type { AelSpecService } from '../workspace/ael-spec-service'
+import type { AelStatusService } from '../workspace/ael-status-service'
 import {
   AdrNotFoundError,
   InvalidAdrDirectoryError,
@@ -30,6 +31,7 @@ export interface MainRpcDependencies {
   githubSyncScheduler?: Pick<GithubSyncScheduler, 'setActiveWorkspace'> | undefined
   aelVersion?: (() => Promise<string>) | undefined
   aelSpecService?: AelSpecService | undefined
+  aelStatusService?: AelStatusService | undefined
   adrService?: AdrService | undefined
   externalLinkOpener?: ExternalLinkOpener | undefined
   pickFolder: () => Promise<string | null>
@@ -324,6 +326,22 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
         try {
           return await dependencies.aelSpecService.refresh(input.id)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+      status: os.ael.status.handler(async ({ input, errors }) => {
+        if (!dependencies.aelStatusService) {
+          throw new Error('AEL status service is not configured')
+        }
+        try {
+          return await dependencies.aelStatusService.get(input.id)
         } catch (error) {
           if (error instanceof WorkspaceNotFoundError) {
             throw errors.WORKSPACE_NOT_FOUND({

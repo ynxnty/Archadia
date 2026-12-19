@@ -181,3 +181,16 @@ export const aelSpecFlows = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.id] })],
 )
+
+export const aelStatusStates = sqliteTable('ael_status_states', {
+  workspaceId: text('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  violationCount: integer('violation_count').notNull(),
+  aelVersion: text('ael_version'),
+  supportedVersion: text('supported_version').notNull(),
+  errorCode: text('error_code'),
+  errorMessage: text('error_message'),
+  checkedAt: text('checked_at').notNull(),
+})

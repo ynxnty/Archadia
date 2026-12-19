@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, session, shell } from 'electron'
 import { type DatabaseConnection, openAppDatabase } from '../db'
 import { createAdrSettingsRepository } from '../db/repositories/adr-settings'
 import { createAelSpecRepository } from '../db/repositories/ael-spec'
+import { createAelStatusRepository } from '../db/repositories/ael-status'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
@@ -20,6 +21,7 @@ import { createElectronSafeStorage } from '../security/keychain/electron-safe-st
 import { createPatStore } from '../security/keychain/pat-store'
 import { createAdrService } from '../workspace/adr-service'
 import { createAelSpecService } from '../workspace/ael-spec-service'
+import { createAelStatusService } from '../workspace/ael-status-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
   createWorkspaceWatcherService,
@@ -100,6 +102,16 @@ app.whenReady().then(() => {
       return workerConnection.client.ael.loadSpec(input)
     },
   })
+  const aelStatusService = createAelStatusService({
+    repository: createAelStatusRepository(databaseConnection.db),
+    findWorkspace: (id) => workspaceService.get(id),
+    checkStatus: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.ael.check(input)
+    },
+  })
   workspaceWatcherService = createWorkspaceWatcherService({
     findWorkspace: (id) => workspaceService.get(id),
     watchWorkspace: (input, options) => {
@@ -112,6 +124,9 @@ app.whenReady().then(() => {
     onEvent: (workspaceId, kind) => {
       void aelSpecService.handleWatchEvent(workspaceId, kind).catch(() => {
         // Keep watching even if a single AEL reload fails.
+      })
+      void aelStatusService.handleWatchEvent(workspaceId, kind).catch(() => {
+        // Keep watching even if a single AEL status check fails.
       })
     },
   })
@@ -154,6 +169,7 @@ app.whenReady().then(() => {
         return workerConnection.client.ael.version()
       },
       aelSpecService,
+      aelStatusService,
       adrService,
       externalLinkOpener: createExternalLinkOpener({
         openExternal: (url) => shell.openExternal(url),

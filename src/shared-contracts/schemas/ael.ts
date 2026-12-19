@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AEL_SPEC_STATUSES } from '../domain/ael'
+import { AEL_SPEC_STATUSES, AEL_STATUS_STATES } from '../domain/ael'
 
 export const aelVersionOutputSchema = z.string().regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/)
 
@@ -88,4 +88,18 @@ export const aelSpecViewSchema = z.strictObject({
   errorMessage: z.string().min(1).nullable(),
   loadedAt: z.string().min(1),
   snapshot: aelSpecSnapshotSchema.nullable(),
+})
+
+export const aelStatusCheckResultSchema = z.strictObject({
+  status: z.enum(AEL_STATUS_STATES),
+  violationCount: z.number().int().nonnegative(),
+  aelVersion: z.string().min(1).nullable(),
+  supportedVersion: aelVersionOutputSchema,
+  errorCode: z.string().min(1).nullable(),
+  errorMessage: z.string().min(1).nullable(),
+})
+
+export const aelStatusViewSchema = aelStatusCheckResultSchema.extend({
+  workspaceId: z.string().min(1),
+  checkedAt: z.string().min(1),
 })
