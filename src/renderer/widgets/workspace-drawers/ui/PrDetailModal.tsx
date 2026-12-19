@@ -1,7 +1,8 @@
 import type { GithubPullFile, GithubPullRequest } from '@shared-contracts/domain'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ExternalLink, FileCode, GitCommit, GitPullRequest, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { AlertTriangle, ExternalLink, GitCommit, GitPullRequest, X } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
+import { ChangedFileRow, ImpactedComponentsList, UnmappedFilesGroup } from '@/entities/pull-request'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
@@ -45,6 +46,16 @@ function PrDetailModalContent({
       input: { id: workspaceId, number: pr.number },
     }),
   )
+  const impactQuery = useQuery(
+    orpc.impact.pullRequest.queryOptions({
+      input: { id: workspaceId, number: pr.number },
+    }),
+  )
+  const specQuery = useQuery(
+    orpc.ael.spec.queryOptions({
+      input: { id: workspaceId },
+    }),
+  )
   const openExternalMutation = useMutation({
     mutationFn: (url: string) => rpcClient.external.openUrl({ url }),
     onError: () => triggerToast('Could not open GitHub link', { tone: 'error' }),
@@ -62,9 +73,49 @@ function PrDetailModalContent({
 
   const files = filesQuery.data?.files ?? []
   const exceedsFileLimit = filesQuery.data?.exceedsFileLimit ?? false
+  const componentLabels = useMemo(() => {
+    const snapshot = specQuery.data?.status === 'ready' ? specQuery.data.snapshot : null
+    return new Map(
+      (snapshot?.components ?? []).map((component) => [
+        component.id,
+        component.title || component.id,
+      ]),
+    )
+  }, [specQuery.data])
+  const componentIdsByFile = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const impacted of impactQuery.data?.impactedComponents ?? []) {
+      for (const file of impacted.files) {
+        const componentIds = map.get(file.filename) ?? []
+        if (!componentIds.includes(impacted.componentId)) {
+          componentIds.push(impacted.componentId)
+        }
+        map.set(file.filename, componentIds)
+      }
+    }
+    return map
+  }, [impactQuery.data])
+  const unmappedFilenames = useMemo(
+    () => new Set((impactQuery.data?.unmappedFiles ?? []).map((file) => file.filename)),
+    [impactQuery.data],
+  )
+  const impactedComponents = useMemo(
+    () =>
+      (impactQuery.data?.impactedComponents ?? []).map((impacted) => ({
+        componentId: impacted.componentId,
+        label: componentLabels.get(impacted.componentId) ?? impacted.componentId,
+        fileCount: impacted.fileCount,
+        additions: impacted.additions,
+        deletions: impacted.deletions,
+      })),
+    [componentLabels, impactQuery.data],
+  )
   const cardClass = isDark
     ? 'bg-[#090D14] border-white/[0.06]'
     : 'bg-slate-50/90 border-slate-200/80'
+  const componentBadgeClass = isDark
+    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+    : 'bg-amber-50 border-amber-200 text-amber-800'
 
   return (
     <div
@@ -233,35 +284,73 @@ function PrDetailModalContent({
                     : 'bg-white border-slate-200/80 divide-slate-100'
                 }`}
               >
-                {files.map((file) => (
-                  <div
-                    key={file.filename}
-                    data-testid={`pr-changed-file-${file.filename}`}
-                    className={`px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] ${
-                      isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileCode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span
-                        title={file.filename}
-                        className={`truncate ${isDark ? 'text-slate-200' : 'text-slate-800'}`}
-                      >
-                        {file.filename}
-                      </span>
-                      <span className="text-[9.5px] text-slate-400 shrink-0">
-                        {fileStatusLabel(file)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <span className="text-emerald-500 font-semibold">+{file.additions}</span>
-                      <span className="text-rose-400 font-semibold">-{file.deletions}</span>
-                    </div>
-                  </div>
-                ))}
+                {files.map((file) => {
+                  const componentIds = componentIdsByFile.get(file.filename) ?? []
+                  const isUnmapped = unmappedFilenames.has(file.filename)
+                  return (
+                    <ChangedFileRow
+                      key={file.filename}
+                      path={file.filename}
+                      adds={`+${file.additions}`}
+                      dels={`-${file.deletions}`}
+                      statusLabel={fileStatusLabel(file)}
+                      testId={`pr-changed-file-${file.filename}`}
+                      targetNodeSlot={
+                        componentIds.length > 0 ? (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold max-w-[220px] truncate ${componentBadgeClass}`}
+                            title={componentIds
+                              .map((componentId) => componentLabels.get(componentId) ?? componentId)
+                              .join(', ')}
+                          >
+                            {componentIds
+                              .map((componentId) => componentLabels.get(componentId) ?? componentId)
+                              .join(', ')}
+                          </span>
+                        ) : isUnmapped ? (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${componentBadgeClass}`}
+                          >
+                            Unmapped
+                          </span>
+                        ) : undefined
+                      }
+                    />
+                  )
+                })}
               </div>
             )}
           </div>
+
+          <div className="space-y-3">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Impacted Components ({impactQuery.data?.impactedComponents.length ?? 0})
+            </div>
+            {impactQuery.isPending && (
+              <div
+                className={`rounded-xl border p-4 text-center text-[11px] text-slate-400 ${cardClass}`}
+              >
+                Evaluating PR impact…
+              </div>
+            )}
+            {impactQuery.isError && (
+              <div
+                role="status"
+                data-testid="pr-impact-error"
+                className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-[10.5px] leading-relaxed ${
+                  isDark
+                    ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>Could not evaluate PR impact against the AEL Spec.</span>
+              </div>
+            )}
+            {impactQuery.isSuccess && <ImpactedComponentsList components={impactedComponents} />}
+          </div>
+
+          {impactQuery.isSuccess && <UnmappedFilesGroup files={impactQuery.data.unmappedFiles} />}
         </div>
       </div>
     </div>
