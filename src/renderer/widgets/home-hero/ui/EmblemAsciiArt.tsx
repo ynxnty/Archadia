@@ -69,42 +69,26 @@ export function EmblemAsciiArt() {
   const pauseTitle = isPaused ? 'Resume sheen animation' : 'Pause sheen animation'
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative rounded-2xl backdrop-blur-md border px-4 py-5 overflow-hidden select-none ${
-        motionEnabled ? 'transition-colors duration-300' : ''
-      } ${
-        isDark
-          ? 'bg-[#070B11]/82 border-white/[0.08] shadow-[inset_0_0_54px_rgba(43,139,132,0.14)]'
-          : 'bg-white/75 border-slate-200/85 shadow-[inset_0_0_36px_rgba(36,61,120,0.06)]'
-      }`}
-    >
-      <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-        <span
-          className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold tracking-wider ${
-            isDark
-              ? 'bg-[#080C12]/90 border-white/[0.08] text-[#BBE9F4]'
-              : 'bg-white/90 border-slate-200/80 text-[#243D78]'
-          }`}
-        >
-          EMBLEM :: ASCII
-        </span>
-        <button
-          type="button"
-          onClick={() => setIsPaused((p) => !p)}
-          title={pauseTitle}
-          aria-label={pauseTitle}
-          className={`p-1 rounded-full border cursor-pointer ${
-            motionEnabled ? 'transition-colors' : ''
-          } ${
-            isDark
-              ? 'bg-[#080C12]/90 hover:bg-white/10 border-white/[0.08] text-[#9AB6C4]'
-              : 'bg-white/90 hover:bg-slate-100 border-slate-200/80 text-slate-600'
-          }`}
-        >
-          {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-        </button>
-      </div>
+    <div ref={containerRef} className="group relative px-4 py-5 select-none">
+      <button
+        type="button"
+        onClick={() => setIsPaused((p) => !p)}
+        title={pauseTitle}
+        aria-label={pauseTitle}
+        className={`absolute top-3 right-3 z-10 p-1 rounded-full cursor-pointer outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#2B8B84] ${
+          motionEnabled ? 'transition-opacity duration-200' : ''
+        } ${
+          isPaused
+            ? 'opacity-100'
+            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+        } ${
+          isDark
+            ? 'text-[#9AB6C4] hover:text-[#BBE9F4] hover:bg-white/10'
+            : 'text-slate-500 hover:text-[#243D78] hover:bg-slate-900/[0.06]'
+        }`}
+      >
+        {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+      </button>
 
       <pre className="text-[8.5px] sm:text-[10px] leading-[1.05] tracking-[0.04em] font-bold text-center mx-auto whitespace-pre overflow-hidden">
         {rows.map((row) => (

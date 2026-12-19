@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UIEnvProvider } from '@/shared/config'
 import { EmblemAsciiArt } from './EmblemAsciiArt'
 
-function renderEmblem(motionEnabled: boolean) {
+function renderEmblem(motionEnabled: boolean, theme: 'light' | 'dark' = 'light') {
   return render(
-    <UIEnvProvider initialSettings={{ theme: 'light', motionEnabled }}>
+    <UIEnvProvider initialSettings={{ theme, motionEnabled }}>
       <EmblemAsciiArt />
     </UIEnvProvider>,
   )
@@ -18,13 +18,34 @@ afterEach(() => {
 })
 
 describe('EmblemAsciiArt', () => {
-  it('renders the ASCII emblem with its label and pause control', () => {
+  it('renders the ASCII emblem without a frame or label', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      renderEmblem(true, theme)
+
+      expect(document.body.textContent).not.toContain('EMBLEM :: ASCII')
+      const pre = document.body.querySelector('pre')
+      expect(pre?.textContent).toMatch(/[.:+*#%@▓█]/)
+      const container = pre?.parentElement
+      expect(container?.className).toBe('group relative px-4 py-5 select-none')
+
+      cleanup()
+    }
+  })
+
+  it('toggles the sheen animation with the pause control', () => {
     renderEmblem(true)
 
-    const badge = document.body.querySelector('span')
-    expect(badge?.textContent).toBe('EMBLEM :: ASCII')
-    const pre = document.body.querySelector('pre')
-    expect(pre?.textContent).toMatch(/[.:+*#%@▓█]/)
+    const pauseButton = document.body.querySelector(
+      'button[aria-label="Pause sheen animation"]',
+    ) as HTMLButtonElement
+    expect(pauseButton).not.toBeNull()
+
+    fireEvent.click(pauseButton)
+    expect(pauseButton.getAttribute('aria-label')).toBe('Resume sheen animation')
+    expect(pauseButton.title).toBe('Resume sheen animation')
+
+    fireEvent.click(pauseButton)
+    expect(pauseButton.getAttribute('aria-label')).toBe('Pause sheen animation')
   })
 
   it('runs the sheen animation loop when motion is enabled', () => {
