@@ -39,6 +39,7 @@ import {
   graphLayoutComputationSchema,
   graphLayoutInputSchema,
   graphLayoutResultSchema,
+  setNodePositionInputSchema,
 } from '../schemas/graph'
 import {
   impactPullRequestInputSchema,
@@ -160,6 +161,8 @@ export const appContract = {
   },
   graph: {
     layout: base.input(graphLayoutInputSchema).output(graphLayoutResultSchema),
+    setNodePosition: base.input(setNodePositionInputSchema).output(graphLayoutResultSchema),
+    resetNodePositions: base.input(graphLayoutInputSchema).output(graphLayoutResultSchema),
   },
   componentLinks: {
     adrComponents: base.input(adrComponentsInputSchema).output(adrComponentsOutputSchema),

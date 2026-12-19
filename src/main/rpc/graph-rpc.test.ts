@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createInMemoryDatabase } from '../db/database'
 import { createAppearanceSettingsRepository } from '../db/repositories/appearance-settings'
 import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
+import { createNodePositionRepository } from '../db/repositories/node-positions'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { WorkspaceNotFoundError } from '../workspace/errors'
 import { createGraphLayoutService } from '../workspace/graph-layout-service'
@@ -81,6 +82,7 @@ describe('graph layout RPC over MessagePort', () => {
     }))
     const graphLayoutService = createGraphLayoutService({
       repository: createGraphLayoutCacheRepository(database.db),
+      nodePositions: createNodePositionRepository(database.db),
       getSpec: async (workspaceId) => {
         if (!workspaceService.get(workspaceId)) {
           throw new WorkspaceNotFoundError(workspaceId)
@@ -128,6 +130,24 @@ describe('graph layout RPC over MessagePort', () => {
         client.graph.layout({ id: workspace.workspace.id, mode: 'bogus' as 'architecture' }),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
 
+      const dragged = await client.graph.setNodePosition({
+        id: workspace.workspace.id,
+        mode: 'architecture',
+        componentId: 'renderer_fsd',
+        x: 640,
+        y: 240,
+      })
+      expect(dragged.nodes[0]).toMatchObject({ componentId: 'renderer_fsd', x: 640, y: 240 })
+      expect(
+        (await client.graph.layout({ id: workspace.workspace.id, mode: 'architecture' })).nodes[0],
+      ).toMatchObject({ x: 640, y: 240 })
+
+      const reset = await client.graph.resetNodePositions({
+        id: workspace.workspace.id,
+        mode: 'architecture',
+      })
+      expect(reset.nodes[0]).toMatchObject({ x: 0, y: 0 })
+
       const missing = await client.graph
         .layout({ id: 'missing', mode: 'architecture' })
         .catch((caught: unknown) => caught)
@@ -137,6 +157,16 @@ describe('graph layout RPC over MessagePort', () => {
         code: 'WORKSPACE_NOT_FOUND',
         data: { workspaceId: 'missing' },
       })
+
+      await expect(
+        client.graph.setNodePosition({
+          id: 'missing',
+          mode: 'architecture',
+          componentId: 'renderer_fsd',
+          x: 1,
+          y: 2,
+        }),
+      ).rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
     } finally {
       serverPort.close()
       clientPort.close()

@@ -9,6 +9,7 @@ import { createAppearanceSettingsRepository } from '../db/repositories/appearanc
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
 import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
+import { createNodePositionRepository } from '../db/repositories/node-positions'
 import { createSearchRepository } from '../db/repositories/search'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createGithubRestClient } from '../github/client/rest-client'
@@ -125,6 +126,7 @@ app.whenReady().then(() => {
   })
   const graphLayoutService = createGraphLayoutService({
     repository: createGraphLayoutCacheRepository(databaseConnection.db),
+    nodePositions: createNodePositionRepository(databaseConnection.db),
     getSpec: (id) => aelSpecService.get(id),
     computeLayout: (input) => {
       if (!workerConnection) {
