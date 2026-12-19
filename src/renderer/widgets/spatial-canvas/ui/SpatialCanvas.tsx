@@ -1,13 +1,21 @@
+import type { GraphLayoutMode } from '@shared-contracts/domain'
 import { useUIEnv } from '@/shared/config'
-import { AmbientMeshBackdrop } from '@/shared/ui'
-import { ArchitectureCanvas } from '@/widgets/architecture-canvas'
+import { AmbientMeshBackdrop, SlidingPillSwitch } from '@/shared/ui'
+import { ArchitectureCanvas, useArchitectureCanvasStore } from '@/widgets/architecture-canvas'
 
 export interface SpatialCanvasProps {
   workspaceId: string
 }
 
+const DIAGRAM_MODE_OPTIONS = [
+  { value: 'architecture' as const, label: 'Architecture' },
+  { value: 'dataflow' as const, label: 'Data Flow' },
+]
+
 export function SpatialCanvas({ workspaceId }: SpatialCanvasProps) {
   const { isDark } = useUIEnv()
+  const diagramMode = useArchitectureCanvasStore((state) => state.diagramMode)
+  const setDiagramMode = useArchitectureCanvasStore((state) => state.setDiagramMode)
 
   return (
     <section
@@ -19,6 +27,16 @@ export function SpatialCanvas({ workspaceId }: SpatialCanvasProps) {
       <AmbientMeshBackdrop />
       <div className="relative z-10 flex-1 min-h-0 flex">
         <ArchitectureCanvas workspaceId={workspaceId} />
+      </div>
+      <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
+        <SlidingPillSwitch<GraphLayoutMode>
+          options={DIAGRAM_MODE_OPTIONS}
+          value={diagramMode}
+          onChange={setDiagramMode}
+          variant="brand"
+          widthClass="w-[236px]"
+          ariaLabel="Diagram mode"
+        />
       </div>
     </section>
   )
