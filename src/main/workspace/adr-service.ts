@@ -3,11 +3,16 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   ADR_DIRECTORY_CANDIDATES,
+  type AdrComponentsResult,
+  type AdrComponentWarning,
   type AdrDetail,
   type AdrDirectoryInfo,
+  type AdrLinkedComponent,
   type AdrListResult,
   type AdrParsedDocument,
   type AdrSummary,
+  type AelComponent,
+  type ComponentAdrsResult,
   type Workspace,
 } from '@shared-contracts/domain'
 import type { AdrSettingsRepository } from '../db/repositories/adr-settings'
@@ -23,6 +28,8 @@ export interface AdrService {
   setDirectory: (workspaceId: string, directory: string | null) => Promise<AdrDirectoryInfo>
   list: (workspaceId: string) => Promise<AdrListResult>
   detail: (workspaceId: string, adrId: string) => Promise<AdrDetail>
+  componentsForAdr: (workspaceId: string, adrId: string) => Promise<AdrComponentsResult>
+  adrsForComponent: (workspaceId: string, componentId: string) => Promise<ComponentAdrsResult>
 }
 
 export interface AdrServiceDependencies {
@@ -31,6 +38,7 @@ export interface AdrServiceDependencies {
   parseDocuments: (input: {
     readonly documents: readonly AdrDocumentPayload[]
   }) => Promise<readonly AdrParsedDocument[]>
+  getAelComponents?: (workspaceId: string) => Promise<readonly AelComponent[] | null>
 }
 
 const ADR_FILE_PATTERN = /^(\d{4})-.*\.md$/
@@ -81,6 +89,27 @@ interface LoadedAdr {
   readonly content: string
 }
 
+function componentWarnings(
+  declaredIds: readonly string[],
+  aelComponents: readonly AelComponent[] | null,
+): AdrComponentWarning[] {
+  if (!aelComponents) {
+    return []
+  }
+  const known = new Set(aelComponents.map((component) => component.id))
+  const unknown = new Set<string>()
+  for (const id of declaredIds) {
+    if (!known.has(id)) {
+      unknown.add(id)
+    }
+  }
+  return [...unknown].map((componentId) => ({
+    code: 'UNKNOWN_COMPONENT_ID' as const,
+    componentId,
+    message: `Component "${componentId}" is not defined in the AEL Spec`,
+  }))
+}
+
 export function createAdrService(dependencies: AdrServiceDependencies): AdrService {
   function requireWorkspace(workspaceId: string): Workspace {
     const workspace = dependencies.findWorkspace(workspaceId)
@@ -101,7 +130,20 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
     }
   }
 
-  async function loadAdrs(workspace: Workspace, info: AdrDirectoryInfo): Promise<LoadedAdr[]> {
+  async function resolveAelComponents(
+    workspaceId: string,
+  ): Promise<readonly AelComponent[] | null> {
+    if (!dependencies.getAelComponents) {
+      return null
+    }
+    return dependencies.getAelComponents(workspaceId)
+  }
+
+  async function loadAdrs(
+    workspace: Workspace,
+    info: AdrDirectoryInfo,
+    aelComponents: readonly AelComponent[] | null,
+  ): Promise<LoadedAdr[]> {
     if (!info.directory) {
       return []
     }
@@ -162,6 +204,7 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
           format: parsed.format,
           parsed: parsed.parsed,
           components: parsed.components,
+          componentWarnings: componentWarnings(parsed.components, aelComponents),
         },
       })
     }
@@ -189,7 +232,8 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
     list: async (workspaceId) => {
       const workspace = requireWorkspace(workspaceId)
       const info = await resolveDirectory(workspace)
-      const loaded = await loadAdrs(workspace, info)
+      const aelComponents = await resolveAelComponents(workspaceId)
+      const loaded = await loadAdrs(workspace, info, aelComponents)
       return {
         workspaceId,
         directory: info.directory,
@@ -199,7 +243,8 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
     detail: async (workspaceId, adrId) => {
       const workspace = requireWorkspace(workspaceId)
       const info = await resolveDirectory(workspace)
-      const loaded = await loadAdrs(workspace, info)
+      const aelComponents = await resolveAelComponents(workspaceId)
+      const loaded = await loadAdrs(workspace, info, aelComponents)
       const found = loaded.find((entry) => entry.summary.id === adrId)
       if (!found) {
         throw new AdrNotFoundError(workspaceId, adrId)
@@ -211,6 +256,60 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
         decision: found.parsed.decision,
         consequences: found.parsed.consequences,
         diagrams: found.parsed.diagrams,
+      }
+    },
+    componentsForAdr: async (workspaceId, adrId) => {
+      const workspace = requireWorkspace(workspaceId)
+      const info = await resolveDirectory(workspace)
+      const aelComponents = await resolveAelComponents(workspaceId)
+      const loaded = await loadAdrs(workspace, info, aelComponents)
+      const found = loaded.find((entry) => entry.summary.id === adrId)
+      if (!found) {
+        throw new AdrNotFoundError(workspaceId, adrId)
+      }
+      const knownById = new Map(
+        (aelComponents ?? []).map((component) => [component.id, component] as const),
+      )
+      const linkedComponents: AdrLinkedComponent[] = []
+      const seen = new Set<string>()
+      for (const componentId of found.summary.components) {
+        if (seen.has(componentId)) {
+          continue
+        }
+        seen.add(componentId)
+        const component = knownById.get(componentId)
+        if (!component) {
+          continue
+        }
+        linkedComponents.push({
+          componentId: component.id,
+          title: component.title,
+          statement: component.statement,
+          parent: component.parent,
+          external: component.external,
+        })
+      }
+      return {
+        workspaceId,
+        adrId,
+        components: linkedComponents,
+        warnings: componentWarnings(found.summary.components, aelComponents),
+      }
+    },
+    adrsForComponent: async (workspaceId, componentId) => {
+      const workspace = requireWorkspace(workspaceId)
+      const info = await resolveDirectory(workspace)
+      const aelComponents = await resolveAelComponents(workspaceId)
+      if (!aelComponents?.some((component) => component.id === componentId)) {
+        return { workspaceId, componentId, adrs: [] }
+      }
+      const loaded = await loadAdrs(workspace, info, aelComponents)
+      return {
+        workspaceId,
+        componentId,
+        adrs: loaded
+          .filter((entry) => entry.summary.components.includes(componentId))
+          .map((entry) => entry.summary),
       }
     },
   }

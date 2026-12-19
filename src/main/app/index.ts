@@ -84,6 +84,16 @@ app.whenReady().then(() => {
     repository: createWorkspaceRepository(databaseConnection.db),
   })
   workerConnection = startUtilityWorker(join(__dirname, 'worker.js'))
+  const aelSpecService = createAelSpecService({
+    repository: createAelSpecRepository(databaseConnection.db),
+    findWorkspace: (id) => workspaceService.get(id),
+    loadSpec: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.ael.loadSpec(input)
+    },
+  })
   const adrService = createAdrService({
     findWorkspace: (id) => workspaceService.get(id),
     settings: createAdrSettingsRepository(databaseConnection.db),
@@ -93,15 +103,9 @@ app.whenReady().then(() => {
       }
       return workerConnection.client.adr.parseDocuments({ documents: [...input.documents] })
     },
-  })
-  const aelSpecService = createAelSpecService({
-    repository: createAelSpecRepository(databaseConnection.db),
-    findWorkspace: (id) => workspaceService.get(id),
-    loadSpec: (input) => {
-      if (!workerConnection) {
-        return Promise.reject(new Error('The background worker is unavailable'))
-      }
-      return workerConnection.client.ael.loadSpec(input)
+    getAelComponents: async (id) => {
+      const spec = await aelSpecService.get(id)
+      return spec.status === 'ready' ? (spec.snapshot?.components ?? null) : null
     },
   })
   const aelStatusService = createAelStatusService({

@@ -55,6 +55,33 @@ export interface AdrDiagramBlock {
   sequence: AdrSequenceDiagram | null
 }
 
+export interface AdrComponentWarning {
+  code: 'UNKNOWN_COMPONENT_ID'
+  componentId: string
+  message: string
+}
+
+export interface AdrLinkedComponent {
+  componentId: string
+  title: string
+  statement: string
+  parent: string | null
+  external: boolean
+}
+
+export interface AdrComponentsResult {
+  workspaceId: string
+  adrId: string
+  components: AdrLinkedComponent[]
+  warnings: AdrComponentWarning[]
+}
+
+export interface ComponentAdrsResult {
+  workspaceId: string
+  componentId: string
+  adrs: AdrSummary[]
+}
+
 export interface AdrSummary {
   id: string
   number: number
@@ -66,6 +93,7 @@ export interface AdrSummary {
   format: AdrFormat
   parsed: boolean
   components: string[]
+  componentWarnings: AdrComponentWarning[]
 }
 
 export interface AdrDetail extends AdrSummary {

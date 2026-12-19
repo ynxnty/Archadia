@@ -157,6 +157,36 @@ describe('ADR RPC over MessagePort', () => {
         code: 'ADR_NOT_FOUND',
         data: { workspaceId: 'workspace-1', adrId: 'ADR-0099' },
       })
+
+      await test.client.adr.setDirectory({ id: 'workspace-1', directory: null })
+      const adrComponents = await test.client.componentLinks.adrComponents({
+        id: 'workspace-1',
+        adrId: 'ADR-0001',
+      })
+      expect(adrComponents).toEqual({
+        workspaceId: 'workspace-1',
+        adrId: 'ADR-0001',
+        components: [],
+        warnings: [],
+      })
+
+      const componentAdrs = await test.client.componentLinks.componentAdrs({
+        id: 'workspace-1',
+        componentId: 'orpc_bridge',
+      })
+      expect(componentAdrs).toEqual({
+        workspaceId: 'workspace-1',
+        componentId: 'orpc_bridge',
+        adrs: [],
+      })
+
+      const missingLinkAdr = await test.client.componentLinks
+        .adrComponents({ id: 'workspace-1', adrId: 'ADR-0099' })
+        .catch((caught: unknown) => caught)
+      expect(missingLinkAdr).toMatchObject({
+        code: 'ADR_NOT_FOUND',
+        data: { workspaceId: 'workspace-1', adrId: 'ADR-0099' },
+      })
     } finally {
       test.close()
     }
