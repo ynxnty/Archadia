@@ -148,6 +148,10 @@ describe('graph layout RPC over MessagePort', () => {
       })
       expect(reset.nodes[0]).toMatchObject({ x: 0, y: 0 })
 
+      await expect(
+        client.graph.layout({ id: workspace.workspace.id, mode: 'dataflow' }),
+      ).resolves.toMatchObject({ mode: 'dataflow', hasFlow: false, nodes: [], edges: [] })
+
       const missing = await client.graph
         .layout({ id: 'missing', mode: 'architecture' })
         .catch((caught: unknown) => caught)

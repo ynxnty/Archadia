@@ -33,7 +33,70 @@ export interface GraphLayoutServiceDependencies {
   now?: () => Date
 }
 
-export function toLayoutInput(spec: AelSpecView): GraphLayoutComputationInput {
+function flowStepComponentId(target: { kind: string; id: string }): string | null {
+  if (target.kind === 'component') {
+    return target.id
+  }
+  if (target.kind === 'operation') {
+    const separator = target.id.indexOf('::')
+    if (separator > 0) {
+      return target.id.slice(0, separator)
+    }
+  }
+  return null
+}
+
+function toDataflowLayoutInput(spec: AelSpecView): GraphLayoutComputationInput {
+  const snapshot = spec.status === 'ready' ? spec.snapshot : null
+  if (!snapshot || snapshot.flows.length === 0) {
+    return { components: [], edges: [] }
+  }
+  const knownComponents = new Set(snapshot.components.map((component) => component.id))
+  const nodeIds = new Set<string>()
+  const edgePairs = new Map<string, { sourceComponentId: string; targetComponentId: string }>()
+
+  for (const flow of snapshot.flows) {
+    let previous: string | null = null
+    for (const step of flow.steps) {
+      const componentId = flowStepComponentId(step.target)
+      if (!componentId || !knownComponents.has(componentId)) {
+        continue
+      }
+      nodeIds.add(componentId)
+      if (previous !== null && previous !== componentId) {
+        const pairKey = `${previous}->${componentId}`
+        if (!edgePairs.has(pairKey)) {
+          edgePairs.set(pairKey, {
+            sourceComponentId: previous,
+            targetComponentId: componentId,
+          })
+        }
+      }
+      previous = componentId
+    }
+  }
+
+  return {
+    components: [...nodeIds]
+      .sort((left, right) => left.localeCompare(right))
+      .map((id) => ({
+        id,
+        parent: null,
+      })),
+    edges: [...edgePairs.values()].sort((left, right) => {
+      const source = left.sourceComponentId.localeCompare(right.sourceComponentId)
+      return source !== 0 ? source : left.targetComponentId.localeCompare(right.targetComponentId)
+    }),
+  }
+}
+
+export function toLayoutInput(
+  spec: AelSpecView,
+  mode: GraphLayoutMode = 'architecture',
+): GraphLayoutComputationInput {
+  if (mode === 'dataflow') {
+    return toDataflowLayoutInput(spec)
+  }
   const snapshot = spec.status === 'ready' ? spec.snapshot : null
   if (!snapshot) {
     return { components: [], edges: [] }
@@ -100,8 +163,9 @@ export function createGraphLayoutService(
 
   async function layout(workspaceId: string, mode: GraphLayoutMode): Promise<GraphLayoutResult> {
     const spec = await dependencies.getSpec(workspaceId)
-    const input = toLayoutInput(spec)
+    const input = toLayoutInput(spec, mode)
     const graphHash = layoutInputHash(input, mode)
+    const hasFlow = spec.status === 'ready' && (spec.snapshot?.flows.length ?? 0) > 0
 
     let computed = dependencies.repository.get(graphHash)
     if (!computed) {
@@ -117,7 +181,7 @@ export function createGraphLayoutService(
         .list(workspaceId, mode)
         .map((position) => [position.componentId, { x: position.x, y: position.y }]),
     )
-    return { workspaceId, mode, graphHash, ...applyNodePositions(computed, positions) }
+    return { workspaceId, mode, graphHash, hasFlow, ...applyNodePositions(computed, positions) }
   }
 
   return {

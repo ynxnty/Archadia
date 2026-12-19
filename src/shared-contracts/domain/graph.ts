@@ -1,4 +1,4 @@
-export const GRAPH_LAYOUT_MODES = ['architecture'] as const
+export const GRAPH_LAYOUT_MODES = ['architecture', 'dataflow'] as const
 
 export type GraphLayoutMode = (typeof GRAPH_LAYOUT_MODES)[number]
 
@@ -36,6 +36,7 @@ export interface GraphLayoutResult extends GraphLayoutComputation {
   workspaceId: string
   mode: GraphLayoutMode
   graphHash: string
+  hasFlow: boolean
 }
 
 export interface GraphLayoutComponentInput {

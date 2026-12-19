@@ -207,6 +207,80 @@ describe('graph layout service and cache', () => {
     })
   })
 
+  it('builds dataflow nodes and consecutive step edges from flows', async () => {
+    const { service, setSpec } = setup()
+    setSpec({
+      ...specView(['alpha', 'beta', 'gamma']),
+      snapshot: {
+        components: ['alpha', 'beta', 'gamma'].map((id) => ({
+          id,
+          title: id,
+          statement: '',
+          description: null,
+          parent: null,
+          external: false,
+          runtime: null,
+          visibility: null,
+          forbids: [],
+        })),
+        bindings: [],
+        uses: [],
+        invariants: [],
+        flows: [
+          {
+            id: 'flow-a',
+            title: 'Flow A',
+            statement: '',
+            description: null,
+            mode: 'pipeline',
+            trigger: null,
+            steps: [
+              { target: { kind: 'operation', id: 'alpha::start' }, action: null },
+              { target: { kind: 'operation', id: 'beta::work' }, action: null },
+              { target: { kind: 'text', id: 'a note between steps' }, action: null },
+              { target: { kind: 'operation', id: 'gamma::finish' }, action: null },
+            ],
+            preserves: [],
+          },
+          {
+            id: 'flow-b',
+            title: 'Flow B',
+            statement: '',
+            description: null,
+            mode: 'pipeline',
+            trigger: null,
+            steps: [
+              { target: { kind: 'operation', id: 'alpha::start' }, action: null },
+              { target: { kind: 'operation', id: 'beta::retry' }, action: null },
+            ],
+            preserves: [],
+          },
+        ],
+      },
+    })
+
+    const layout = await service.layout('workspace-1', 'dataflow')
+    expect(layout.hasFlow).toBe(true)
+    expect(layout.mode).toBe('dataflow')
+    expect(layout.nodes.map((node) => node.componentId)).toEqual(['alpha', 'beta', 'gamma'])
+    expect(
+      layout.edges.map((edge) => `${edge.sourceComponentId}->${edge.targetComponentId}`),
+    ).toEqual(['alpha->beta', 'beta->gamma'])
+  })
+
+  it('distinguishes a spec without flows in dataflow mode', async () => {
+    const { service, computeLayout } = setup()
+
+    await expect(service.layout('workspace-1', 'dataflow')).resolves.toMatchObject({
+      workspaceId: 'workspace-1',
+      mode: 'dataflow',
+      hasFlow: false,
+      nodes: [],
+      edges: [],
+    })
+    expect(computeLayout).not.toHaveBeenCalled()
+  })
+
   it('keeps positions for remaining ids and ignores removed ids when the spec changes', async () => {
     const { service, nodePositions, setSpec } = setup()
     await service.setNodePosition({
