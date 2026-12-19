@@ -1,8 +1,11 @@
+import type { AdrDiagramBlock } from '@shared-contracts/domain'
 import type { ReactNode } from 'react'
 import { useUIEnv } from '@/shared/config'
+import { AdrDiagramView } from './AdrDiagramView'
 
 export interface MarkdownDocumentProps {
   content: string
+  diagrams?: readonly AdrDiagramBlock[]
 }
 
 function renderInline(text: string): ReactNode[] {
@@ -24,13 +27,15 @@ function renderInline(text: string): ReactNode[] {
     })
 }
 
-export function MarkdownDocument({ content }: MarkdownDocumentProps) {
+export function MarkdownDocument({ content, diagrams = [] }: MarkdownDocumentProps) {
   const { isDark } = useUIEnv()
   const lines = content.replace(/\r\n/g, '\n').split('\n')
   const blocks: ReactNode[] = []
   let paragraph: string[] = []
   let listItems: string[] = []
   let codeLines: string[] | null = null
+  let codeLanguage = ''
+  let diagramIndex = 0
 
   const flushParagraph = () => {
     if (paragraph.length === 0) {
@@ -69,26 +74,41 @@ export function MarkdownDocument({ content }: MarkdownDocumentProps) {
     listItems = []
   }
 
+  const flushCodeBlock = (linesToRender: string[], language: string) => {
+    if (language.toLowerCase() === 'mermaid' && diagrams[diagramIndex]) {
+      const diagram = diagrams[diagramIndex]
+      diagramIndex += 1
+      if (diagram) {
+        blocks.push(<AdrDiagramView key={`diagram-${blocks.length}`} block={diagram} />)
+        return
+      }
+    }
+    blocks.push(
+      <pre
+        key={`pre-${blocks.length}`}
+        className={`rounded-xl border p-3 text-[10.5px] leading-relaxed overflow-x-auto ${
+          isDark
+            ? 'bg-[#05080D] border-white/[0.07] text-[#C8E4EE]'
+            : 'bg-slate-50 border-slate-200 text-slate-700'
+        }`}
+      >
+        <code>{linesToRender.join('\n')}</code>
+      </pre>,
+    )
+  }
+
   for (const line of lines) {
-    if (/^\s*```/.test(line)) {
+    const fence = /^\s*(?:```|~~~)\s*([^\s`]*)/.exec(line)
+    if (fence) {
       if (codeLines === null) {
         flushParagraph()
         flushList()
         codeLines = []
+        codeLanguage = fence[1] ?? ''
       } else {
-        blocks.push(
-          <pre
-            key={`pre-${blocks.length}`}
-            className={`rounded-xl border p-3 text-[10.5px] leading-relaxed overflow-x-auto ${
-              isDark
-                ? 'bg-[#05080D] border-white/[0.07] text-[#C8E4EE]'
-                : 'bg-slate-50 border-slate-200 text-slate-700'
-            }`}
-          >
-            <code>{codeLines.join('\n')}</code>
-          </pre>,
-        )
+        flushCodeBlock(codeLines, codeLanguage)
         codeLines = null
+        codeLanguage = ''
       }
       continue
     }
@@ -136,18 +156,7 @@ export function MarkdownDocument({ content }: MarkdownDocumentProps) {
   flushParagraph()
   flushList()
   if (codeLines !== null) {
-    blocks.push(
-      <pre
-        key={`pre-${blocks.length}`}
-        className={`rounded-xl border p-3 text-[10.5px] leading-relaxed overflow-x-auto ${
-          isDark
-            ? 'bg-[#05080D] border-white/[0.07] text-[#C8E4EE]'
-            : 'bg-slate-50 border-slate-200'
-        }`}
-      >
-        <code>{codeLines.join('\n')}</code>
-      </pre>,
-    )
+    flushCodeBlock(codeLines, codeLanguage)
   }
 
   return <div className="space-y-2.5 break-words">{blocks}</div>

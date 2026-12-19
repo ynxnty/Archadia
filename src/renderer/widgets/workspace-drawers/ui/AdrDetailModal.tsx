@@ -110,7 +110,7 @@ export function AdrDetailModal({ workspaceId, adrId, onClose }: AdrDetailModalPr
             (detail.parsed ? (
               <AdrDecisionCards adr={detail} />
             ) : (
-              <MarkdownDocument content={detail.content} />
+              <MarkdownDocument content={detail.content} diagrams={detail.diagrams} />
             ))}
         </div>
       </div>
