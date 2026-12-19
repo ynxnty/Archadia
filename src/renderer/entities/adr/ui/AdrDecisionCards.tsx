@@ -2,6 +2,7 @@ import type { AdrDetail } from '@shared-contracts/domain'
 import { AlertTriangle, CheckCircle2, Network } from 'lucide-react'
 import { useUIEnv } from '@/shared/config'
 import { StatusPill } from '@/shared/ui'
+import { AdrDiagrams } from './AdrDiagramView'
 
 export interface AdrDecisionCardsProps {
   adr: AdrDetail
@@ -128,6 +129,8 @@ export function AdrDecisionCards({ adr }: AdrDecisionCardsProps) {
           </p>
         </div>
       </div>
+
+      <AdrDiagrams diagrams={adr.diagrams} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <div
