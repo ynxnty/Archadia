@@ -7,9 +7,10 @@ import { StatusPill } from '@/shared/ui'
 export interface IssueCardProps {
   issue: GithubIssue
   actionsSlot?: ReactNode | undefined
+  onOpen?: ((issue: GithubIssue) => void) | undefined
 }
 
-export function IssueCard({ issue, actionsSlot }: IssueCardProps) {
+export function IssueCard({ issue, actionsSlot, onOpen }: IssueCardProps) {
   const { isDark } = useUIEnv()
   const status = issue.state === 'open' ? 'Open' : 'Closed'
 
@@ -21,22 +22,30 @@ export function IssueCard({ issue, actionsSlot }: IssueCardProps) {
       }`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <StatusPill status={status} />
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold tabular-nums text-slate-400">
-              <CircleDot className="w-3 h-3" />
-              Issue #{issue.number}
-            </span>
-            <span className="text-[10.5px] text-slate-400">@{issue.authorLogin}</span>
-          </div>
-          <h4
-            className={`text-[13px] font-bold leading-snug break-words ${
-              isDark ? 'text-[#F0F9FC]' : 'text-slate-900'
-            }`}
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={onOpen ? () => onOpen(issue) : undefined}
+            disabled={!onOpen}
+            aria-label={onOpen ? `Open Issue #${issue.number}: ${issue.title}` : undefined}
+            className={`w-full text-left ${onOpen ? 'cursor-pointer' : 'cursor-default'}`}
           >
-            {issue.title}
-          </h4>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <StatusPill status={status} />
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold tabular-nums text-slate-400">
+                <CircleDot className="w-3 h-3" />
+                Issue #{issue.number}
+              </span>
+              <span className="text-[10.5px] text-slate-400">@{issue.authorLogin}</span>
+            </div>
+            <h4
+              className={`text-[13px] font-bold leading-snug break-words ${
+                isDark ? 'text-[#F0F9FC]' : 'text-slate-900'
+              }`}
+            >
+              {issue.title}
+            </h4>
+          </button>
         </div>
         {actionsSlot}
       </div>

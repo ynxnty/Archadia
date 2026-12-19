@@ -37,6 +37,7 @@ export interface GitHubMockIssue {
   readonly labels: readonly GitHubMockLabel[]
   readonly user: GitHubMockUser
   readonly html_url: string
+  readonly assignees?: readonly GitHubMockUser[]
   readonly pull_request?: {
     readonly merged_at: string | null
   }
@@ -168,6 +169,18 @@ function createDefaultRoutes(fixture: GitHubMockFixture): MockGitHubRoute[] {
         return undefined
       }
       return { body: fixture.issues }
+    },
+    (request) => {
+      const match = /^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)$/.exec(request.path)
+      if (request.method !== 'GET' || !match) {
+        return undefined
+      }
+      const issueNumber = Number(match[1])
+      const issue = fixture.issues.find((candidate) => candidate.number === issueNumber)
+      if (!issue) {
+        return { status: 404, body: { message: 'Not Found' } }
+      }
+      return { body: { ...issue, assignees: issue.assignees ?? [] } }
     },
     (request) => {
       if (request.method !== 'GET' || !/^\/repos\/[^/]+\/[^/]+\/pulls$/.test(request.path)) {

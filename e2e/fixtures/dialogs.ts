@@ -11,6 +11,24 @@ export interface StubDialogResult {
  * The last result is reused when the app opens more dialogs than the queue contains. Once the
  * queue is empty a canceled dialog is returned.
  */
+interface OpenedUrlGlobal {
+  __archadiaOpenedUrls?: string[]
+}
+
+export async function stubOpenExternal(application: ElectronApplication): Promise<void> {
+  await application.evaluate(({ shell }) => {
+    const urls: string[] = []
+    ;(globalThis as OpenedUrlGlobal).__archadiaOpenedUrls = urls
+    shell.openExternal = async (url: string) => {
+      urls.push(url)
+    }
+  })
+}
+
+export async function getOpenedExternalUrls(application: ElectronApplication): Promise<string[]> {
+  return application.evaluate(() => (globalThis as OpenedUrlGlobal).__archadiaOpenedUrls ?? [])
+}
+
 export async function stubOpenDialog(
   application: ElectronApplication,
   results: StubDialogResult | StubDialogResult[],
