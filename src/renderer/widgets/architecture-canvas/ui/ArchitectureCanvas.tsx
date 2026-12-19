@@ -442,22 +442,27 @@ function ArchitectureCanvasContent({
 
   if (diagramMode === 'dataflow' && !layoutQuery.data?.hasFlow) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-6 pb-20">
-        <CanvasStatePanel
-          eyebrow="Data Flow モード"
-          title="Flow が定義されていません"
-          description="この AEL Spec には Flow エンティティがありません。Architecture モードでは Component と uses の関係を表示できます。"
-          details={['ael inspect --all --json', 'flows: []']}
-          actions={
-            <button
-              type="button"
-              onClick={() => setDiagramMode('architecture')}
-              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110"
-            >
-              Architecture モードに切り替え
-            </button>
-          }
-        />
+      <div
+        data-testid="dataflow-empty-state-container"
+        className="absolute inset-0 overflow-y-auto p-6 pb-24"
+      >
+        <div className="flex min-h-full items-center justify-center">
+          <CanvasStatePanel
+            eyebrow="Data Flow モード"
+            title="Flow が定義されていません"
+            description="この AEL Spec には Flow エンティティがありません。Architecture モードでは Component と uses の関係を表示できます。"
+            details={['ael inspect --all --json', 'flows: []']}
+            actions={
+              <button
+                type="button"
+                onClick={() => setDiagramMode('architecture')}
+                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110"
+              >
+                Architecture モードに切り替え
+              </button>
+            }
+          />
+        </div>
       </div>
     )
   }
