@@ -8,6 +8,7 @@ import type { WorkbenchMode } from '@/features/switch-workbench-mode'
 import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { useArchitectureCanvasStore } from '@/widgets/architecture-canvas'
+import { CommandPalette } from '@/widgets/command-palette'
 import { SpatialCanvas } from '@/widgets/spatial-canvas'
 import { type IdeEntitySelection, SplitPaneIde, useSplitPaneStore } from '@/widgets/split-pane-ide'
 import {
@@ -38,6 +39,7 @@ export function WorkspaceCockpitPage({ workspaceId, target = null }: WorkspaceCo
   const [selectedPrNumber, setSelectedPrNumber] = useState<number | null>(null)
   const [selectedIssueNumber, setSelectedIssueNumber] = useState<number | null>(null)
   const [adrSettingsOpen, setAdrSettingsOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const modeRef = useRef(mode)
   modeRef.current = mode
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
@@ -202,6 +204,40 @@ export function WorkspaceCockpitPage({ workspaceId, target = null }: WorkspaceCo
     }
   }
 
+  const handleModeChange = useCallback(
+    (nextMode: WorkbenchMode) => {
+      const canvasState = useArchitectureCanvasStore.getState()
+      const splitState = useSplitPaneStore.getState()
+      setMode(nextMode)
+      if (nextMode === 'ide' && selectedAdrId) {
+        splitState.selectAdr(selectedAdrId)
+      }
+      if (nextMode === 'spatial' && splitState.selectedEntity) {
+        const entity = splitState.selectedEntity
+        if (entity.type === 'component') {
+          canvasState.focusComponent(entity.id)
+        }
+      }
+    },
+    [selectedAdrId],
+  )
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
+        event.preventDefault()
+        setMode((current) => (current === 'spatial' ? 'ide' : 'spatial'))
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   if (!workspace) {
     return (
       <section className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
@@ -232,24 +268,12 @@ export function WorkspaceCockpitPage({ workspaceId, target = null }: WorkspaceCo
         aelStatus={aelStatusQuery.data}
         pullRequests={githubItemsQuery.data?.pullRequests ?? []}
         mode={mode}
-        onModeChange={(nextMode) => {
-          const canvasState = useArchitectureCanvasStore.getState()
-          const splitState = useSplitPaneStore.getState()
-          setMode(nextMode)
-          if (nextMode === 'ide' && selectedAdrId) {
-            splitState.selectAdr(selectedAdrId)
-          }
-          if (nextMode === 'spatial' && splitState.selectedEntity) {
-            const entity = splitState.selectedEntity
-            if (entity.type === 'component') {
-              canvasState.focusComponent(entity.id)
-            }
-          }
-        }}
+        onModeChange={handleModeChange}
         onGoHome={() => {
           void navigate({ to: '/' })
         }}
         onOpenAdrSettings={() => setAdrSettingsOpen(true)}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
       />
 
       <div className="relative flex-1 min-h-0 flex flex-col">
@@ -319,6 +343,20 @@ export function WorkspaceCockpitPage({ workspaceId, target = null }: WorkspaceCo
         onOpenPullRequest={openPullRequest}
         onClose={closeAdrDetail}
       />
+
+      {paletteOpen && (
+        <CommandPalette
+          workspaceId={workspaceId}
+          mode={mode}
+          onModeChange={handleModeChange}
+          onGoHome={() => {
+            setPaletteOpen(false)
+            void navigate({ to: '/' })
+          }}
+          onNavigateTarget={navigateToTarget}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
 
       {adrSettingsOpen && (
         <AdrDirectorySettings workspaceId={workspaceId} onClose={() => setAdrSettingsOpen(false)} />
