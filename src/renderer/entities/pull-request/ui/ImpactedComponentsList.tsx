@@ -10,9 +10,13 @@ export interface ImpactedComponentSummary {
 
 export interface ImpactedComponentsListProps {
   components: readonly ImpactedComponentSummary[]
+  onSelectComponent?: ((componentId: string) => void) | undefined
 }
 
-export function ImpactedComponentsList({ components }: ImpactedComponentsListProps) {
+export function ImpactedComponentsList({
+  components,
+  onSelectComponent,
+}: ImpactedComponentsListProps) {
   const { isDark } = useUIEnv()
 
   if (components.length === 0) {
@@ -46,12 +50,26 @@ export function ImpactedComponentsList({ components }: ImpactedComponentsListPro
           }`}
         >
           <div className="min-w-0">
-            <div
-              className={`font-semibold truncate ${isDark ? 'text-slate-100' : 'text-slate-900'}`}
-              title={component.componentId}
-            >
-              {component.label}
-            </div>
+            {onSelectComponent ? (
+              <button
+                type="button"
+                data-testid={`pr-impacted-component-open-${component.componentId}`}
+                onClick={() => onSelectComponent(component.componentId)}
+                className={`text-left font-semibold truncate cursor-pointer hover:underline ${
+                  isDark ? 'text-slate-100' : 'text-slate-900'
+                }`}
+                title={component.componentId}
+              >
+                {component.label}
+              </button>
+            ) : (
+              <div
+                className={`font-semibold truncate ${isDark ? 'text-slate-100' : 'text-slate-900'}`}
+                title={component.componentId}
+              >
+                {component.label}
+              </div>
+            )}
             <div className="text-[9.5px] text-slate-400 truncate">{component.componentId}</div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0 tabular-nums">

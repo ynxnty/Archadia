@@ -2,9 +2,7 @@ import type { GithubPullFile, GithubPullRequest } from '@shared-contracts/domain
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
-  CircleDot,
   ExternalLink,
-  FileText,
   GitCommit,
   GitPullRequest,
   Network,
@@ -17,6 +15,7 @@ import { ChangedFileRow, ImpactedComponentsList, UnmappedFilesGroup } from '@/en
 import { orpc } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { CompIcon, StatusPill } from '@/shared/ui'
+import { AdrLinkList, ClosingReferenceChips, ComponentLinkChips } from '@/widgets/entity-links'
 import type { IdeEntitySelection } from '@/widgets/ide-explorer'
 
 export interface IdeDetailViewerProps {
@@ -459,62 +458,50 @@ function PullRequestDetail({
             <span>Could not evaluate PR impact against the AEL Spec.</span>
           </div>
         )}
-        {impactQuery.isSuccess && <ImpactedComponentsList components={impactedComponents} />}
+        {impactQuery.isSuccess && (
+          <ImpactedComponentsList
+            components={impactedComponents}
+            onSelectComponent={(componentId) =>
+              onSelectEntity({ type: 'component', id: componentId })
+            }
+          />
+        )}
       </section>
 
       {impactQuery.isSuccess && <UnmappedFilesGroup files={impactQuery.data.unmappedFiles} />}
 
-      <section className="space-y-2">
+      <section className="space-y-2" data-testid="ide-pr-linked-adrs">
         <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
           Linked ADRs (route: via impacted Component / referenced in body)
         </div>
-        {(links?.adrs ?? []).length === 0 ? (
-          <p className="text-[10.5px] text-slate-400">No linked ADRs.</p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {(links?.adrs ?? []).map((adr) => (
-              <button
-                key={adr.adrId}
-                type="button"
-                data-testid={`ide-pr-linked-adr-${adr.adrId}`}
-                onClick={() => onSelectEntity({ type: 'adr', id: adr.adrId })}
-                className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
-                  isDark
-                    ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-300'
-                    : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
-                }`}
-              >
-                {adr.adrId} · {adr.title}
-              </button>
-            ))}
-          </div>
-        )}
+        <AdrLinkList
+          links={links?.adrs ?? []}
+          onOpenAdr={(adrId) => onSelectEntity({ type: 'adr', id: adrId })}
+          onOpenComponent={(componentId) => onSelectEntity({ type: 'component', id: componentId })}
+          testIdPrefix="ide-pr-adr-link"
+        />
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" data-testid="ide-pr-closing-issues">
         <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
           Closing Issues
         </div>
-        {(links?.closingIssueNumbers ?? []).length === 0 ? (
-          <p className="text-[10.5px] text-slate-400">No Closing References.</p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {(links?.closingIssueNumbers ?? []).map((number) => (
-              <button
-                key={number}
-                type="button"
-                onClick={() => onSelectEntity({ type: 'issue', id: String(number) })}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer tabular-nums ${
-                  isDark
-                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-300'
-                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
-                }`}
-              >
-                <CircleDot className="w-3 h-3" />#{number}
-              </button>
-            ))}
-          </div>
-        )}
+        <ClosingReferenceChips
+          issueNumbers={links?.closingIssueNumbers ?? []}
+          onOpenIssue={(number) => onSelectEntity({ type: 'issue', id: String(number) })}
+        />
+      </section>
+
+      <section className="space-y-2" data-testid="ide-pr-impacted-component-links">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+          Impacted Component Links
+        </div>
+        <ComponentLinkChips
+          componentIds={links?.impactedComponentIds ?? []}
+          labels={componentLabels}
+          onOpenComponent={(componentId) => onSelectEntity({ type: 'component', id: componentId })}
+          testIdPrefix="ide-pr-component-link"
+        />
       </section>
     </div>
   )
@@ -739,64 +726,38 @@ function IssueDetail({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        {(links?.closingPullRequestNumbers ?? []).map((number) => (
-          <button
-            key={number}
-            type="button"
-            data-testid={`ide-issue-closing-pr-${number}`}
-            onClick={() => onSelectEntity({ type: 'pr', id: String(number) })}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer tabular-nums ${
-              isDark
-                ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
-                : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
-            }`}
-          >
-            <GitPullRequest className="w-3 h-3" />
-            Inspect PR #{number} →
-          </button>
-        ))}
-        {(links?.adrs ?? []).map((adr) => (
-          <button
-            key={adr.adrId}
-            type="button"
-            data-testid={`ide-issue-linked-adr-${adr.adrId}`}
-            onClick={() => onSelectEntity({ type: 'adr', id: adr.adrId })}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-              isDark
-                ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-300'
-                : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
-            }`}
-          >
-            <FileText className="w-3 h-3" />
-            {adr.adrId}
-          </button>
-        ))}
+      <div className="space-y-2" data-testid="ide-issue-closing-prs">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+          Closing Pull Requests
+        </div>
+        <ClosingReferenceChips
+          pullRequestNumbers={links?.closingPullRequestNumbers ?? []}
+          onOpenPullRequest={(number) => onSelectEntity({ type: 'pr', id: String(number) })}
+        />
       </div>
 
-      {(links?.impactedComponentIds ?? []).length > 0 && (
-        <div className="space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-            Impacted Components
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(links?.impactedComponentIds ?? []).map((componentId) => (
-              <button
-                key={componentId}
-                type="button"
-                onClick={() => onSelectEntity({ type: 'component', id: componentId })}
-                className={`px-2 py-1 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                  isDark
-                    ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                }`}
-              >
-                {componentId}
-              </button>
-            ))}
-          </div>
+      <div className="space-y-2" data-testid="ide-issue-linked-adrs">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+          Linked ADRs
         </div>
-      )}
+        <AdrLinkList
+          links={links?.adrs ?? []}
+          onOpenAdr={(adrId) => onSelectEntity({ type: 'adr', id: adrId })}
+          onOpenComponent={(componentId) => onSelectEntity({ type: 'component', id: componentId })}
+          testIdPrefix="ide-issue-adr-link"
+        />
+      </div>
+
+      <div className="space-y-2" data-testid="ide-issue-impacted-components">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+          Impacted Components
+        </div>
+        <ComponentLinkChips
+          componentIds={links?.impactedComponentIds ?? []}
+          onOpenComponent={(componentId) => onSelectEntity({ type: 'component', id: componentId })}
+          testIdPrefix="ide-issue-component-link"
+        />
+      </div>
     </div>
   )
 }

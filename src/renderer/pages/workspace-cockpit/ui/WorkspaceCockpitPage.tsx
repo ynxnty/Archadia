@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { UnauthenticatedIssuePrNotice } from '@/features/manage-github-auth'
 import { AdrDirectorySettings } from '@/features/override-adr-directory'
+import { usePrImpactOverlayStore } from '@/features/pr-impact-overlay'
 import type { WorkbenchMode } from '@/features/switch-workbench-mode'
 import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { useArchitectureCanvasStore } from '@/widgets/architecture-canvas'
 import { SpatialCanvas } from '@/widgets/spatial-canvas'
-import { SplitPaneIde, useSplitPaneStore } from '@/widgets/split-pane-ide'
+import { type IdeEntitySelection, SplitPaneIde, useSplitPaneStore } from '@/widgets/split-pane-ide'
 import {
   AdrDetailModal,
   type WorkspaceDrawerKind,
@@ -16,17 +17,29 @@ import {
 } from '@/widgets/workspace-drawers'
 import { WorkspaceHeader } from '@/widgets/workspace-header'
 
-export interface WorkspaceCockpitPageProps {
-  workspaceId: string
+export type WorkspaceEntityKind = 'component' | 'pr' | 'issue' | 'adr'
+
+export interface WorkspaceCockpitTarget {
+  kind: WorkspaceEntityKind
+  id: string
 }
 
-export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps) {
+export interface WorkspaceCockpitPageProps {
+  workspaceId: string
+  target?: WorkspaceCockpitTarget | null | undefined
+}
+
+export function WorkspaceCockpitPage({ workspaceId, target = null }: WorkspaceCockpitPageProps) {
   const { isDark } = useUIEnv()
   const navigate = useNavigate()
   const [mode, setMode] = useState<WorkbenchMode>('spatial')
   const [activeDrawer, setActiveDrawer] = useState<WorkspaceDrawerKind | null>(null)
   const [selectedAdrId, setSelectedAdrId] = useState<string | null>(null)
+  const [selectedPrNumber, setSelectedPrNumber] = useState<number | null>(null)
+  const [selectedIssueNumber, setSelectedIssueNumber] = useState<number | null>(null)
   const [adrSettingsOpen, setAdrSettingsOpen] = useState(false)
+  const modeRef = useRef(mode)
+  modeRef.current = mode
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
   const workspace = workspacesQuery.data?.find((entry) => entry.id === workspaceId)
   const branchQuery = useQuery({
@@ -48,17 +61,145 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
   })
   const authStatus = authStatusQuery.data
   const { connected: watcherConnected } = useWorkspaceWatch(workspaceId)
-  const navigateToComponent = (componentId: string) => {
-    setSelectedAdrId(null)
-    setMode('spatial')
+
+  const navigateToTarget = useCallback(
+    (kind: WorkspaceEntityKind, id: string) => {
+      void navigate({
+        to: '/workspaces/$workspaceId',
+        params: { workspaceId },
+        search: { entity: kind, id },
+      })
+    },
+    [navigate, workspaceId],
+  )
+  const clearTarget = useCallback(() => {
+    void navigate({
+      to: '/workspaces/$workspaceId',
+      params: { workspaceId },
+      search: {},
+    })
+  }, [navigate, workspaceId])
+
+  const targetKind = target?.kind
+  const targetId = target?.id
+  useEffect(() => {
+    if (!targetKind || !targetId) {
+      return
+    }
+    const currentMode = modeRef.current
     const canvasState = useArchitectureCanvasStore.getState()
-    canvasState.setDiagramMode('architecture')
-    canvasState.focusComponent(componentId)
-  }
+    const splitState = useSplitPaneStore.getState()
+    if (targetKind === 'component') {
+      setActiveDrawer(null)
+      setSelectedAdrId(null)
+      setSelectedPrNumber(null)
+      setSelectedIssueNumber(null)
+      canvasState.setDiagramMode('architecture')
+      canvasState.focusComponent(targetId)
+      if (currentMode === 'ide') {
+        splitState.selectComponent(targetId)
+      } else {
+        setMode('spatial')
+      }
+      return
+    }
+    if (targetKind === 'pr') {
+      const number = Number(targetId)
+      if (!Number.isInteger(number) || number <= 0) {
+        return
+      }
+      setSelectedAdrId(null)
+      setSelectedIssueNumber(null)
+      if (currentMode === 'ide') {
+        setSelectedPrNumber(null)
+        splitState.selectPullRequest(number)
+        usePrImpactOverlayStore.getState().setOverlayPrNumber(number)
+      } else {
+        setSelectedPrNumber(number)
+      }
+      return
+    }
+    if (targetKind === 'issue') {
+      const number = Number(targetId)
+      if (!Number.isInteger(number) || number <= 0) {
+        return
+      }
+      setSelectedAdrId(null)
+      setSelectedPrNumber(null)
+      if (currentMode === 'ide') {
+        setSelectedIssueNumber(null)
+        splitState.selectIssue(number)
+      } else {
+        setSelectedIssueNumber(number)
+      }
+      return
+    }
+    setSelectedPrNumber(null)
+    setSelectedIssueNumber(null)
+    if (currentMode === 'ide') {
+      setSelectedAdrId(null)
+      splitState.selectAdr(targetId)
+    } else {
+      setSelectedAdrId(targetId)
+    }
+  }, [targetId, targetKind])
+
+  const openAdr = useCallback(
+    (adrId: string) => {
+      setActiveDrawer(null)
+      navigateToTarget('adr', adrId)
+    },
+    [navigateToTarget],
+  )
+  const openPullRequest = useCallback(
+    (number: number) => {
+      navigateToTarget('pr', String(number))
+    },
+    [navigateToTarget],
+  )
+  const openIssue = useCallback(
+    (number: number) => {
+      navigateToTarget('issue', String(number))
+    },
+    [navigateToTarget],
+  )
+  const openComponent = useCallback(
+    (componentId: string) => {
+      navigateToTarget('component', componentId)
+    },
+    [navigateToTarget],
+  )
+  const openEntityFromIde = useCallback(
+    (entity: IdeEntitySelection) => {
+      navigateToTarget(entity.type, entity.id)
+    },
+    [navigateToTarget],
+  )
+  const closeAdrDetail = useCallback(() => {
+    setSelectedAdrId(null)
+    if (targetKind === 'adr') {
+      clearTarget()
+    }
+  }, [clearTarget, targetKind])
+  const closePrDetail = useCallback(() => {
+    setSelectedPrNumber(null)
+    if (targetKind === 'pr') {
+      clearTarget()
+    }
+  }, [clearTarget, targetKind])
+  const closeIssueDetail = useCallback(() => {
+    setSelectedIssueNumber(null)
+    if (targetKind === 'issue') {
+      clearTarget()
+    }
+  }, [clearTarget, targetKind])
   const openComponentInIde = (componentId: string) => {
     setSelectedAdrId(null)
     useSplitPaneStore.getState().selectComponent(componentId)
     setMode('ide')
+    if (target) {
+      clearTarget()
+    }
   }
 
   if (!workspace) {
@@ -91,7 +232,20 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
         aelStatus={aelStatusQuery.data}
         pullRequests={githubItemsQuery.data?.pullRequests ?? []}
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={(nextMode) => {
+          const canvasState = useArchitectureCanvasStore.getState()
+          const splitState = useSplitPaneStore.getState()
+          setMode(nextMode)
+          if (nextMode === 'ide' && selectedAdrId) {
+            splitState.selectAdr(selectedAdrId)
+          }
+          if (nextMode === 'spatial' && splitState.selectedEntity) {
+            const entity = splitState.selectedEntity
+            if (entity.type === 'component') {
+              canvasState.focusComponent(entity.id)
+            }
+          }
+        }}
         onGoHome={() => {
           void navigate({ to: '/' })
         }}
@@ -113,9 +267,7 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
         {mode === 'spatial' ? (
           <SpatialCanvas
             workspaceId={workspaceId}
-            onOpenAdr={(adrId) => {
-              setSelectedAdrId(adrId)
-            }}
+            onOpenAdr={openAdr}
             onOpenInIde={openComponentInIde}
           />
         ) : (
@@ -123,6 +275,7 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
             workspaceId={workspaceId}
             branch={branchQuery.data?.branch ?? null}
             onMaximizeToSpatial={() => setMode('spatial')}
+            onNavigateEntity={openEntityFromIde}
           />
         )}
 
@@ -131,10 +284,30 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
             workspaceId={workspaceId}
             active={activeDrawer}
             onActiveChange={setActiveDrawer}
-            onOpenAdr={(adrId) => {
-              setActiveDrawer(null)
-              setSelectedAdrId(adrId)
+            onOpenAdr={openAdr}
+            onOpenPullRequest={openPullRequest}
+            onOpenIssue={openIssue}
+            onOpenComponent={openComponent}
+            selectedPrNumber={selectedPrNumber}
+            onSelectedPrNumberChange={(number) => {
+              if (number === null) {
+                closePrDetail()
+              } else {
+                setSelectedPrNumber(number)
+              }
             }}
+            selectedIssueNumber={selectedIssueNumber}
+            onSelectedIssueNumberChange={(number) => {
+              if (number === null) {
+                closeIssueDetail()
+              } else {
+                setSelectedIssueNumber(number)
+              }
+            }}
+            onNavigateAdr={openAdr}
+            onNavigateComponent={openComponent}
+            onNavigatePullRequest={openPullRequest}
+            onNavigateIssue={openIssue}
           />
         )}
       </div>
@@ -142,8 +315,9 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
       <AdrDetailModal
         workspaceId={workspaceId}
         adrId={selectedAdrId}
-        onNavigateToComponent={navigateToComponent}
-        onClose={() => setSelectedAdrId(null)}
+        onNavigateToComponent={openComponent}
+        onOpenPullRequest={openPullRequest}
+        onClose={closeAdrDetail}
       />
 
       {adrSettingsOpen && (

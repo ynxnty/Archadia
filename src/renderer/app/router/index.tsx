@@ -18,6 +18,28 @@ export const routes = {
   githubAuth: '/github-auth',
 } as const
 
+export const WORKSPACE_ENTITY_KINDS = ['component', 'pr', 'issue', 'adr'] as const
+export type WorkspaceEntityKind = (typeof WORKSPACE_ENTITY_KINDS)[number]
+
+export interface WorkspaceRouteSearch {
+  entity?: WorkspaceEntityKind | undefined
+  id?: string | undefined
+}
+
+function parseWorkspaceSearch(search: Record<string, unknown>): WorkspaceRouteSearch {
+  const entity = search.entity
+  const id = search.id
+  if (
+    typeof entity === 'string' &&
+    (WORKSPACE_ENTITY_KINDS as readonly string[]).includes(entity) &&
+    typeof id === 'string' &&
+    id.length > 0
+  ) {
+    return { entity: entity as WorkspaceEntityKind, id }
+  }
+  return {}
+}
+
 function RootLayout() {
   return <Outlet />
 }
@@ -52,12 +74,18 @@ const homeRoute = createRoute({
 
 function WorkspaceRoute() {
   const { workspaceId } = workspaceRoute.useParams()
-  return <WorkspaceCockpitPage workspaceId={workspaceId} />
+  const search = workspaceRoute.useSearch()
+  const target =
+    search.entity !== undefined && search.id !== undefined
+      ? { kind: search.entity, id: search.id }
+      : null
+  return <WorkspaceCockpitPage workspaceId={workspaceId} target={target} />
 }
 
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: routes.workspaceCockpit,
+  validateSearch: parseWorkspaceSearch,
   component: WorkspaceRoute,
 })
 

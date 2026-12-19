@@ -8,7 +8,6 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
 import { IssueCard } from '@/entities/issue'
 import { PrListItem } from '@/entities/pull-request'
 import { orpc, rpcClient } from '@/shared/api'
@@ -24,6 +23,17 @@ export interface WorkspaceDrawersProps {
   active: WorkspaceDrawerKind | null
   onActiveChange: (kind: WorkspaceDrawerKind | null) => void
   onOpenAdr: (adrId: string) => void
+  onOpenPullRequest?: ((number: number) => void) | undefined
+  onOpenIssue?: ((number: number) => void) | undefined
+  onOpenComponent?: ((componentId: string) => void) | undefined
+  selectedPrNumber?: number | null | undefined
+  onSelectedPrNumberChange?: ((number: number | null) => void) | undefined
+  selectedIssueNumber?: number | null | undefined
+  onSelectedIssueNumberChange?: ((number: number | null) => void) | undefined
+  onNavigateAdr?: ((adrId: string) => void) | undefined
+  onNavigateComponent?: ((componentId: string) => void) | undefined
+  onNavigatePullRequest?: ((number: number) => void) | undefined
+  onNavigateIssue?: ((number: number) => void) | undefined
 }
 
 function queryKeyStartsWith(queryKey: readonly unknown[], prefix: string): boolean {
@@ -36,11 +46,22 @@ export function WorkspaceDrawers({
   active,
   onActiveChange,
   onOpenAdr,
+  onOpenPullRequest,
+  onOpenIssue,
+  onOpenComponent,
+  selectedPrNumber = null,
+  onSelectedPrNumberChange,
+  selectedIssueNumber = null,
+  onSelectedIssueNumberChange,
+  onNavigateAdr,
+  onNavigateComponent,
+  onNavigatePullRequest,
+  onNavigateIssue,
 }: WorkspaceDrawersProps) {
   const { isDark, triggerToast } = useUIEnv()
   const queryClient = useQueryClient()
-  const [selectedPrNumber, setSelectedPrNumber] = useState<number | null>(null)
-  const [selectedIssueNumber, setSelectedIssueNumber] = useState<number | null>(null)
+  const setSelectedPrNumber = onSelectedPrNumberChange ?? (() => {})
+  const setSelectedIssueNumber = onSelectedIssueNumberChange ?? (() => {})
   const adrListQuery = useQuery(orpc.adr.list.queryOptions({ input: { id: workspaceId } }))
   const githubQuery = useQuery(orpc.github.list.queryOptions({ input: { id: workspaceId } }))
   const adrs = adrListQuery.data?.adrs ?? []
@@ -249,7 +270,11 @@ export function WorkspaceDrawers({
                   <PrListItem
                     key={pr.number}
                     pr={pr}
-                    onOpen={(item) => setSelectedPrNumber(item.number)}
+                    onOpen={(item) =>
+                      onOpenPullRequest
+                        ? onOpenPullRequest(item.number)
+                        : setSelectedPrNumber(item.number)
+                    }
                   />
                 ))}
               </>
@@ -275,7 +300,9 @@ export function WorkspaceDrawers({
                   <IssueCard
                     key={issue.number}
                     issue={issue}
-                    onOpen={(item) => setSelectedIssueNumber(item.number)}
+                    onOpen={(item) =>
+                      onOpenIssue ? onOpenIssue(item.number) : setSelectedIssueNumber(item.number)
+                    }
                   />
                 ))}
               </>
@@ -337,11 +364,17 @@ export function WorkspaceDrawers({
       <PrDetailModal
         workspaceId={workspaceId}
         pr={selectedPr}
+        onOpenAdr={onNavigateAdr ?? onOpenAdr}
+        onOpenIssue={onNavigateIssue ?? onOpenIssue}
+        onOpenComponent={onNavigateComponent ?? onOpenComponent}
         onClose={() => setSelectedPrNumber(null)}
       />
       <IssueDetailModal
         workspaceId={workspaceId}
         issue={selectedIssue}
+        onOpenAdr={onNavigateAdr ?? onOpenAdr}
+        onOpenPullRequest={onNavigatePullRequest ?? onOpenPullRequest}
+        onOpenComponent={onNavigateComponent ?? onOpenComponent}
         onClose={() => setSelectedIssueNumber(null)}
       />
     </>
