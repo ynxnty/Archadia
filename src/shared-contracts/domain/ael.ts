@@ -86,3 +86,27 @@ export interface AelSpecView extends AelSpecLoadResult {
   workspaceId: string
   loadedAt: string
 }
+
+export const AEL_STATUS_STATES = [
+  'valid',
+  'violations',
+  'no-spec',
+  'unsupported-version',
+  'cli-error',
+] as const
+
+export type AelStatusState = (typeof AEL_STATUS_STATES)[number]
+
+export interface AelStatusCheckResult {
+  status: AelStatusState
+  violationCount: number
+  aelVersion: string | null
+  supportedVersion: string
+  errorCode: string | null
+  errorMessage: string | null
+}
+
+export interface AelStatusView extends AelStatusCheckResult {
+  workspaceId: string
+  checkedAt: string
+}

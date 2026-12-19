@@ -13,6 +13,8 @@ import {
   aelLoadSpecInputSchema,
   aelSpecLoadResultSchema,
   aelSpecViewSchema,
+  aelStatusCheckResultSchema,
+  aelStatusViewSchema,
   aelVersionOutputSchema,
 } from '../schemas/ael'
 import { appearanceSettingsSchema } from '../schemas/appearance'
@@ -134,6 +136,7 @@ export const appContract = {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
     spec: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
     refresh: base.input(workspaceIdInputSchema).output(aelSpecViewSchema),
+    status: base.input(workspaceIdInputSchema).output(aelStatusViewSchema),
   },
   adr: {
     directory: base.input(workspaceIdInputSchema).output(adrDirectoryInfoSchema),
@@ -150,6 +153,7 @@ export const workerContract = {
   ael: {
     version: base.input(emptyInputSchema).output(aelVersionOutputSchema),
     loadSpec: base.input(aelLoadSpecInputSchema).output(aelSpecLoadResultSchema),
+    check: base.input(aelLoadSpecInputSchema).output(aelStatusCheckResultSchema),
   },
   adr: {
     parseDocuments: base.input(adrParseDocumentsInputSchema).output(adrParseDocumentsOutputSchema),

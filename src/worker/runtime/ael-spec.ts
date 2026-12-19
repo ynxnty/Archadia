@@ -21,7 +21,7 @@ function errorResult(
   }
 }
 
-function describeRunnerError(error: unknown): { code: string; message: string } {
+export function describeRunnerError(error: unknown): { code: string; message: string } {
   if (error instanceof AelRunnerError) {
     switch (error.code) {
       case 'AEL_BINARY_NOT_FOUND':
@@ -52,7 +52,7 @@ function describeRunnerError(error: unknown): { code: string; message: string } 
   return { code: 'AEL_CLI_ERROR', message: 'The AEL CLI command failed' }
 }
 
-async function hasAelDirectory(rootPath: string): Promise<boolean> {
+export async function hasAelDirectory(rootPath: string): Promise<boolean> {
   try {
     return (await stat(join(rootPath, '.ael'))).isDirectory()
   } catch {
