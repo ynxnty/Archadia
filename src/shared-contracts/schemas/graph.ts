@@ -31,6 +31,7 @@ export const graphLayoutResultSchema = graphLayoutComputationSchema.extend({
   workspaceId: z.string().min(1),
   mode: z.enum(GRAPH_LAYOUT_MODES),
   graphHash: z.string().min(1),
+  hasFlow: z.boolean(),
 })
 
 export const graphLayoutInputSchema = z.strictObject({
