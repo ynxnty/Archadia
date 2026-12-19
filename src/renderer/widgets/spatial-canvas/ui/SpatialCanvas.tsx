@@ -8,6 +8,7 @@ import { ArchitectureCanvas, useArchitectureCanvasStore } from '@/widgets/archit
 export interface SpatialCanvasProps {
   workspaceId: string
   onOpenAdr?: (adrId: string) => void
+  onOpenInIde?: (componentId: string) => void
 }
 
 const DIAGRAM_MODE_OPTIONS = [
@@ -15,7 +16,7 @@ const DIAGRAM_MODE_OPTIONS = [
   { value: 'dataflow' as const, label: 'Data Flow' },
 ]
 
-export function SpatialCanvas({ workspaceId, onOpenAdr }: SpatialCanvasProps) {
+export function SpatialCanvas({ workspaceId, onOpenAdr, onOpenInIde }: SpatialCanvasProps) {
   const { isDark } = useUIEnv()
   const diagramMode = useArchitectureCanvasStore((state) => state.diagramMode)
   const setDiagramMode = useArchitectureCanvasStore((state) => state.setDiagramMode)
@@ -31,7 +32,11 @@ export function SpatialCanvas({ workspaceId, onOpenAdr }: SpatialCanvasProps) {
     >
       <AmbientMeshBackdrop isPrImpactActive={overlayActive} />
       <div className="relative z-10 flex-1 min-h-0 flex">
-        <ArchitectureCanvas workspaceId={workspaceId} onOpenAdr={onOpenAdr} />
+        <ArchitectureCanvas
+          workspaceId={workspaceId}
+          onOpenAdr={onOpenAdr}
+          onOpenInIde={onOpenInIde}
+        />
       </div>
       <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
         <SlidingPillSwitch<GraphLayoutMode>

@@ -8,7 +8,7 @@ import { orpc, useWorkspaceWatch } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { useArchitectureCanvasStore } from '@/widgets/architecture-canvas'
 import { SpatialCanvas } from '@/widgets/spatial-canvas'
-import { SplitPaneIde } from '@/widgets/split-pane-ide'
+import { SplitPaneIde, useSplitPaneStore } from '@/widgets/split-pane-ide'
 import {
   AdrDetailModal,
   type WorkspaceDrawerKind,
@@ -54,6 +54,11 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
     const canvasState = useArchitectureCanvasStore.getState()
     canvasState.setDiagramMode('architecture')
     canvasState.focusComponent(componentId)
+  }
+  const openComponentInIde = (componentId: string) => {
+    setSelectedAdrId(null)
+    useSplitPaneStore.getState().selectComponent(componentId)
+    setMode('ide')
   }
 
   if (!workspace) {
@@ -111,20 +116,27 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
             onOpenAdr={(adrId) => {
               setSelectedAdrId(adrId)
             }}
+            onOpenInIde={openComponentInIde}
           />
         ) : (
-          <SplitPaneIde />
+          <SplitPaneIde
+            workspaceId={workspaceId}
+            branch={branchQuery.data?.branch ?? null}
+            onMaximizeToSpatial={() => setMode('spatial')}
+          />
         )}
 
-        <WorkspaceDrawers
-          workspaceId={workspaceId}
-          active={activeDrawer}
-          onActiveChange={setActiveDrawer}
-          onOpenAdr={(adrId) => {
-            setActiveDrawer(null)
-            setSelectedAdrId(adrId)
-          }}
-        />
+        {mode === 'spatial' && (
+          <WorkspaceDrawers
+            workspaceId={workspaceId}
+            active={activeDrawer}
+            onActiveChange={setActiveDrawer}
+            onOpenAdr={(adrId) => {
+              setActiveDrawer(null)
+              setSelectedAdrId(adrId)
+            }}
+          />
+        )}
       </div>
 
       <AdrDetailModal

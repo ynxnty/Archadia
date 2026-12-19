@@ -39,6 +39,7 @@ export interface NodeInspectorProps {
   linkedAdrsLoading?: boolean | undefined
   linkedAdrsError?: boolean | undefined
   onOpenAdr?: ((adrId: string) => void) | undefined
+  onOpenInIde?: ((componentId: string) => void) | undefined
   onClose: () => void
 }
 
@@ -62,6 +63,7 @@ export function NodeInspector({
   linkedAdrsLoading = false,
   linkedAdrsError = false,
   onOpenAdr,
+  onOpenInIde,
   onClose,
 }: NodeInspectorProps) {
   const { isDark, motionEnabled } = useUIEnv()
@@ -339,6 +341,22 @@ export function NodeInspector({
           )}
         </section>
       </div>
+      {onOpenInIde && (
+        <div
+          className={`p-3 border-t ${
+            isDark ? 'border-white/[0.06] bg-[#0B1018]/80' : 'border-slate-200/70 bg-white/60'
+          }`}
+        >
+          <button
+            type="button"
+            data-testid="component-inspector-open-in-ide"
+            onClick={() => onOpenInIde(component.id)}
+            className="w-full py-2 rounded-xl bg-gradient-to-r from-[#2B8B84] to-[#243D78] border border-white/[0.12] text-[#E8F6FA] text-[11px] font-semibold shadow-sm hover:brightness-110 cursor-pointer active:scale-[0.98] transition-all"
+          >
+            Open in Split-Pane IDE -&gt;
+          </button>
+        </div>
+      )}
     </aside>
   )
 }

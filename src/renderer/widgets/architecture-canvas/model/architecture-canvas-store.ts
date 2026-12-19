@@ -12,11 +12,14 @@ export interface FocusComponentRequest {
   nonce: number
 }
 
+export type CanvasViewportScope = 'spatial' | 'ide'
+
 export interface ArchitectureCanvasState {
   selectedComponentId: string | null
   inspectorOpen: boolean
   diagramMode: GraphLayoutMode
   viewport: CanvasViewport | null
+  ideViewport: CanvasViewport | null
   focusRequest: FocusComponentRequest | null
   selectComponent: (componentId: string) => void
   focusComponent: (componentId: string) => void
@@ -25,6 +28,7 @@ export interface ArchitectureCanvasState {
   closeInspector: () => void
   setDiagramMode: (mode: GraphLayoutMode) => void
   setViewport: (viewport: CanvasViewport) => void
+  setIdeViewport: (viewport: CanvasViewport) => void
 }
 
 export const useArchitectureCanvasStore = create<ArchitectureCanvasState>((set) => ({
@@ -32,6 +36,7 @@ export const useArchitectureCanvasStore = create<ArchitectureCanvasState>((set) 
   inspectorOpen: false,
   diagramMode: 'architecture',
   viewport: null,
+  ideViewport: null,
   focusRequest: null,
   selectComponent: (componentId) => set({ selectedComponentId: componentId, inspectorOpen: true }),
   focusComponent: (componentId) =>
@@ -49,4 +54,5 @@ export const useArchitectureCanvasStore = create<ArchitectureCanvasState>((set) 
   setDiagramMode: (diagramMode) =>
     set({ diagramMode, selectedComponentId: null, inspectorOpen: false }),
   setViewport: (viewport) => set({ viewport }),
+  setIdeViewport: (ideViewport) => set({ ideViewport }),
 }))
