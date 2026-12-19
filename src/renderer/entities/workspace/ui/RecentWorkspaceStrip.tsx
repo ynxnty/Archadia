@@ -5,11 +5,17 @@ import { formatLastOpened, getWorkspaceDisplayName } from '../lib/workspace-disp
 
 export interface RecentWorkspaceStripProps {
   workspace: Workspace
+  openPullRequestCount?: number | undefined
   onOpen?: ((workspace: Workspace) => void) | undefined
   onRemove?: ((workspace: Workspace) => void) | undefined
 }
 
-export function RecentWorkspaceStrip({ workspace, onOpen, onRemove }: RecentWorkspaceStripProps) {
+export function RecentWorkspaceStrip({
+  workspace,
+  openPullRequestCount,
+  onOpen,
+  onRemove,
+}: RecentWorkspaceStripProps) {
   const { isDark } = useUIEnv()
   const displayName = getWorkspaceDisplayName(workspace)
   const lastOpened = formatLastOpened(workspace.lastOpenedAt)
@@ -38,6 +44,14 @@ export function RecentWorkspaceStrip({ workspace, onOpen, onRemove }: RecentWork
           <span className="truncate hidden sm:inline opacity-75">({workspace.localPath})</span>
         </div>
         <div className="flex items-center gap-4 shrink-0">
+          {workspace.issueIntegrationEnabled && openPullRequestCount !== undefined && (
+            <span data-testid={`workspace-open-pr-count-${workspace.id}`}>
+              <strong className={isDark ? 'text-[#F0F9FC]' : 'text-slate-900'}>
+                {openPullRequestCount}
+              </strong>{' '}
+              PRs
+            </span>
+          )}
           {!workspace.issueIntegrationEnabled && (
             <span className="text-[10px] opacity-75">Issue/PR off</span>
           )}
