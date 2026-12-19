@@ -4,14 +4,23 @@ import { useArchitectureCanvasStore } from './architecture-canvas-store'
 beforeEach(() => {
   useArchitectureCanvasStore.setState({
     selectedComponentId: null,
+    inspectorOpen: false,
     viewport: null,
   })
 })
 
 describe('architecture canvas store', () => {
-  it('tracks the selected component and clears it', () => {
+  it('tracks the selected component, opens the inspector, and clears it', () => {
     useArchitectureCanvasStore.getState().selectComponent('renderer_fsd')
     expect(useArchitectureCanvasStore.getState().selectedComponentId).toBe('renderer_fsd')
+    expect(useArchitectureCanvasStore.getState().inspectorOpen).toBe(true)
+
+    useArchitectureCanvasStore.getState().closeInspector()
+    expect(useArchitectureCanvasStore.getState().inspectorOpen).toBe(false)
+    expect(useArchitectureCanvasStore.getState().selectedComponentId).toBe('renderer_fsd')
+
+    useArchitectureCanvasStore.getState().selectComponent('renderer_fsd')
+    expect(useArchitectureCanvasStore.getState().inspectorOpen).toBe(true)
 
     useArchitectureCanvasStore.getState().clearSelection()
     expect(useArchitectureCanvasStore.getState().selectedComponentId).toBeNull()

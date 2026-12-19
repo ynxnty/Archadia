@@ -30,6 +30,26 @@ test('renders the AEL architecture diagram on the spatial canvas and selects nod
     await expect(rendererNode).toHaveAttribute('data-visual-state', 'default')
     await rendererNode.click()
     await expect(rendererNode).toHaveAttribute('data-visual-state', 'selected')
+
+    const inspector = window.getByTestId('component-inspector')
+    await expect(inspector).toBeVisible()
+    await expect(inspector.getByText('Renderer FSD')).toBeVisible()
+    await expect(inspector.getByText('RENDERER · renderer_fsd')).toBeVisible()
+    await expect(inspector.getByTestId('component-inspector-description')).toContainText(
+      'Owns the FSD layers',
+    )
+    await expect(inspector.getByTestId('component-inspector-owns')).toContainText('src/renderer/**')
+    await expect(
+      inspector.getByTestId('component-inspector-invariant-renderer_import_isolation'),
+    ).toContainText('Renderer import isolation')
+    await expect(inspector.getByTestId('component-inspector-related-prs')).toBeVisible()
+    await expect(inspector.getByTestId('component-inspector-related-adrs')).toBeVisible()
+
+    await inspector.getByRole('button', { name: 'Close Component Inspector' }).click()
+    await expect(inspector).toHaveCount(0)
+
+    await rendererNode.click()
+    await expect(window.getByTestId('component-inspector')).toBeVisible()
   } finally {
     await archadia.close()
     fixture.dispose()

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type ArchNodeCardData, buildArchNodeCardDataMap } from '@/entities/arch-node'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
+import { NodeInspector } from '@/widgets/node-inspector'
 import { useArchitectureCanvasStore } from '../model/architecture-canvas-store'
 import { ArchitectureEdge, type ArchitectureFlowEdge } from './ArchitectureEdge'
 import { type ArchitectureFlowNode, ArchitectureNode } from './ArchitectureNode'
@@ -131,8 +132,10 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
     enabled: specQuery.data?.status === 'ready',
   })
   const selectedComponentId = useArchitectureCanvasStore((state) => state.selectedComponentId)
+  const inspectorOpen = useArchitectureCanvasStore((state) => state.inspectorOpen)
   const selectComponent = useArchitectureCanvasStore((state) => state.selectComponent)
   const clearSelection = useArchitectureCanvasStore((state) => state.clearSelection)
+  const closeInspector = useArchitectureCanvasStore((state) => state.closeInspector)
   const viewport = useArchitectureCanvasStore((state) => state.viewport)
   const setViewport = useArchitectureCanvasStore((state) => state.setViewport)
 
@@ -170,6 +173,27 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
   const nodeDataById = useMemo(
     () => (snapshot ? buildArchNodeCardDataMap(snapshot) : new Map<string, ArchNodeCardData>()),
     [snapshot],
+  )
+  const selectedComponent = useMemo(
+    () =>
+      selectedComponentId && snapshot
+        ? (snapshot.components.find((component) => component.id === selectedComponentId) ?? null)
+        : null,
+    [selectedComponentId, snapshot],
+  )
+  const selectedBinding = useMemo(
+    () =>
+      selectedComponent && snapshot
+        ? snapshot.bindings.find((binding) => binding.componentId === selectedComponent.id)
+        : undefined,
+    [selectedComponent, snapshot],
+  )
+  const selectedInvariants = useMemo(
+    () =>
+      selectedComponent && snapshot
+        ? snapshot.invariants.filter((invariant) => invariant.scope.includes(selectedComponent.id))
+        : [],
+    [selectedComponent, snapshot],
   )
 
   useEffect(() => {
@@ -356,6 +380,14 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
       >
         <CanvasControls onResetPositions={() => resetPositionsMutation.mutateAsync()} />
       </ReactFlow>
+      {inspectorOpen && selectedComponent && (
+        <NodeInspector
+          component={selectedComponent}
+          binding={selectedBinding}
+          invariants={selectedInvariants}
+          onClose={closeInspector}
+        />
+      )}
     </div>
   )
 }
