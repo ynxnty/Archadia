@@ -41,6 +41,12 @@ import {
   graphLayoutResultSchema,
 } from '../schemas/graph'
 import {
+  impactPullRequestInputSchema,
+  pullRequestImpactEvaluationSchema,
+  pullRequestImpactResultSchema,
+  workerImpactEvaluateInputSchema,
+} from '../schemas/impact'
+import {
   adrNotFoundErrorDataSchema,
   appVersionOutputSchema,
   disallowedExternalUrlErrorDataSchema,
@@ -125,6 +131,9 @@ export const appContract = {
     setPat: base.input(setGithubPatInputSchema).output(githubAuthStatusSchema),
     removePat: base.input(emptyInputSchema).output(githubAuthStatusSchema),
   },
+  impact: {
+    pullRequest: base.input(impactPullRequestInputSchema).output(pullRequestImpactResultSchema),
+  },
   github: {
     sync: base.input(workspaceIdInputSchema).output(githubWorkspaceSyncResultSchema),
     list: base.input(workspaceIdInputSchema).output(githubWorkspaceItemsSchema),
@@ -179,6 +188,9 @@ export const workerContract = {
     computeArchitecture: base
       .input(graphLayoutComputationInputSchema)
       .output(graphLayoutComputationSchema),
+  },
+  impact: {
+    evaluate: base.input(workerImpactEvaluateInputSchema).output(pullRequestImpactEvaluationSchema),
   },
   watcher: {
     watch: base.input(workerWatchInputSchema).output(eventIterator(workerWatchEventSchema)),

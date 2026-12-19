@@ -24,6 +24,7 @@ import { createAdrService } from '../workspace/adr-service'
 import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createAelStatusService } from '../workspace/ael-status-service'
 import { createGraphLayoutService } from '../workspace/graph-layout-service'
+import { createImpactService } from '../workspace/impact-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
   createWorkspaceWatcherService,
@@ -164,6 +165,17 @@ app.whenReady().then(() => {
     findWorkspace: (id) => workspaceService.get(id),
     listWorkspaces: () => workspaceService.list(),
   })
+  const impactService = createImpactService({
+    findWorkspace: (id) => workspaceService.get(id),
+    getSpec: (id) => aelSpecService.get(id),
+    getPullRequestFiles: (id, number) => githubSyncService.getPullRequestFiles(id, number),
+    evaluate: (input) => {
+      if (!workerConnection) {
+        return Promise.reject(new Error('The background worker is unavailable'))
+      }
+      return workerConnection.client.impact.evaluate(input)
+    },
+  })
   githubSyncScheduler = startGithubSyncScheduler({
     syncAll: () => githubSyncService.syncAllWorkspaces(),
     syncWorkspace: (id) => githubSyncService.syncWorkspace(id),
@@ -177,6 +189,7 @@ app.whenReady().then(() => {
       authService,
       updateService,
       githubSyncService,
+      impactService,
       githubSyncScheduler,
       aelVersion: () => {
         if (!workerConnection) {

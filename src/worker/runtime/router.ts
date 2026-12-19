@@ -1,6 +1,7 @@
 import { implement } from '@orpc/server'
 import { workerContract } from '@shared-contracts/rpc'
 import { type AelRunner, createAelRunner, resolveAelBinaryPath } from '../ael-runner'
+import { evaluatePullRequestImpact, readAelIgnorePatterns } from '../impact'
 import { computeArchitectureLayout } from '../layout'
 import { parseAdrDocuments } from '../parser'
 import { watchWorkspace } from '../watcher'
@@ -60,6 +61,16 @@ export function createWorkerRouter(dependencies: WorkerRouterDependencies = {}) 
       computeArchitecture: os.layout.computeArchitecture.handler(({ input }) =>
         computeArchitectureLayout(input),
       ),
+    },
+    impact: {
+      evaluate: os.impact.evaluate.handler(async ({ input }) => {
+        const ignorePatterns = await readAelIgnorePatterns(input.rootPath)
+        return evaluatePullRequestImpact({
+          snapshot: input.snapshot,
+          ignorePatterns,
+          files: input.files,
+        })
+      }),
     },
     watcher: {
       watch: os.watcher.watch.handler(async ({ input, signal }) => {
