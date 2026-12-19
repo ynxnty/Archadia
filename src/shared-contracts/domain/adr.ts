@@ -25,6 +25,34 @@ export interface AdrParsedDocument {
   context: string | null
   decision: string | null
   consequences: AdrConsequences
+  diagrams: AdrDiagramBlock[]
+}
+
+export interface AdrSequenceActor {
+  id: string
+  label: string
+}
+
+export interface AdrSequenceStep {
+  from: string
+  to: string
+  label: string
+}
+
+export interface AdrSequenceDiagram {
+  actors: AdrSequenceActor[]
+  steps: AdrSequenceStep[]
+}
+
+export type AdrDiagramKind = 'sequence' | 'other'
+
+export interface AdrDiagramBlock {
+  index: number
+  kind: AdrDiagramKind
+  source: string
+  supported: boolean
+  unsupportedSyntax: string[]
+  sequence: AdrSequenceDiagram | null
 }
 
 export interface AdrSummary {
@@ -45,6 +73,7 @@ export interface AdrDetail extends AdrSummary {
   context: string | null
   decision: string | null
   consequences: AdrConsequences
+  diagrams: AdrDiagramBlock[]
 }
 
 export interface AdrListResult {

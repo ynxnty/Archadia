@@ -1,4 +1,5 @@
 import type { AdrConsequences, AdrFormat, AdrParsedDocument } from '@shared-contracts/domain'
+import { parseAdrDiagrams } from './mermaid'
 
 export interface AdrDocumentInput {
   readonly fileName: string
@@ -455,6 +456,7 @@ export function parseAdrDocument(input: AdrDocumentInput): AdrParsedDocument {
       context: null,
       decision: null,
       consequences: { positive: [], tradeoffs: [] },
+      diagrams: parseAdrDiagrams(input.content),
     }
   }
 
@@ -482,6 +484,7 @@ export function parseAdrDocument(input: AdrDocumentInput): AdrParsedDocument {
     context,
     decision,
     consequences,
+    diagrams: parseAdrDiagrams(input.content),
   }
 }
 

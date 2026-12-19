@@ -49,6 +49,7 @@ Chosen oRPC over MessagePort.
         positive: ['Good, because every boundary is validated.'],
         tradeoffs: ['Bad, because MessagePort wiring adds setup code.'],
       },
+      diagrams: [],
     })
   })
 
@@ -155,6 +156,7 @@ This file does not follow MADR or Nygard headings.
       context: null,
       decision: null,
       consequences: { positive: [], tradeoffs: [] },
+      diagrams: [],
     })
   })
 

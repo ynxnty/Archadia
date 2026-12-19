@@ -210,6 +210,7 @@ export function createAdrService(dependencies: AdrServiceDependencies): AdrServi
         context: found.parsed.context,
         decision: found.parsed.decision,
         consequences: found.parsed.consequences,
+        diagrams: found.parsed.diagrams,
       }
     },
   }

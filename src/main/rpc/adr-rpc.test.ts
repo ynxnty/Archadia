@@ -68,6 +68,7 @@ function setup() {
         context: 'Context',
         decision: 'Decision',
         consequences: { positive: ['Works'], tradeoffs: [] },
+        diagrams: [],
       })),
   })
   const router = createMainRouter({

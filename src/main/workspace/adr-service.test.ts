@@ -43,6 +43,7 @@ function parsedDocument(overrides: Partial<AdrParsedDocument>): AdrParsedDocumen
     context: 'Context text',
     decision: 'Decision text',
     consequences: { positive: ['Positive'], tradeoffs: ['Tradeoff'] },
+    diagrams: [],
     ...overrides,
   }
 }
@@ -77,6 +78,22 @@ function setup(files: Record<string, string>, options: { rootPath?: string } = {
           context: 'MADR context',
           decision: 'MADR decision',
           consequences: { positive: ['MADR good'], tradeoffs: ['MADR bad'] },
+          diagrams: [
+            {
+              index: 0,
+              kind: 'sequence',
+              source: 'sequenceDiagram\n  A->>B: Hello',
+              supported: true,
+              unsupportedSyntax: [],
+              sequence: {
+                actors: [
+                  { id: 'A', label: 'A' },
+                  { id: 'B', label: 'B' },
+                ],
+                steps: [{ from: 'A', to: 'B', label: 'Hello' }],
+              },
+            },
+          ],
         })
       }
       if (document.fileName === '0001-nygard.md') {
@@ -193,6 +210,15 @@ describe('ADR service', () => {
       context: 'MADR context',
       decision: 'MADR decision',
       consequences: { positive: ['MADR good'], tradeoffs: ['MADR bad'] },
+      diagrams: [
+        expect.objectContaining({
+          kind: 'sequence',
+          supported: true,
+          sequence: expect.objectContaining({
+            steps: [{ from: 'A', to: 'B', label: 'Hello' }],
+          }),
+        }),
+      ],
     })
   })
 
