@@ -3,10 +3,10 @@ deleted file mode 100644
 index e69de29..0000000
 diff --git a/src/worker/parser/adr.test.ts b/src/worker/parser/adr.test.ts
 deleted file mode 100644
-index d4095a0..0000000
+index c1ce4c1..0000000
 --- a/src/worker/parser/adr.test.ts
 +++ /dev/null
-@@ -1,170 +0,0 @@
+@@ -1,172 +0,0 @@
 -import { describe, expect, it } from 'vitest'
 -import { parseAdrDocument } from './adr'
 -
@@ -58,6 +58,7 @@ index d4095a0..0000000
 -        positive: ['Good, because every boundary is validated.'],
 -        tradeoffs: ['Bad, because MessagePort wiring adds setup code.'],
 -      },
+-      diagrams: [],
 -    })
 -  })
 -
@@ -164,6 +165,7 @@ index d4095a0..0000000
 -      context: null,
 -      decision: null,
 -      consequences: { positive: [], tradeoffs: [] },
+-      diagrams: [],
 -    })
 -  })
 -
@@ -179,11 +181,12 @@ index d4095a0..0000000
 -})
 diff --git a/src/worker/parser/adr.ts b/src/worker/parser/adr.ts
 deleted file mode 100644
-index c0b7fd3..0000000
+index c4f7104..0000000
 --- a/src/worker/parser/adr.ts
 +++ /dev/null
-@@ -1,490 +0,0 @@
+@@ -1,493 +0,0 @@
 -import type { AdrConsequences, AdrFormat, AdrParsedDocument } from '@shared-contracts/domain'
+-import { parseAdrDiagrams } from './mermaid'
 -
 -export interface AdrDocumentInput {
 -  readonly fileName: string
@@ -640,6 +643,7 @@ index c0b7fd3..0000000
 -      context: null,
 -      decision: null,
 -      consequences: { positive: [], tradeoffs: [] },
+-      diagrams: parseAdrDiagrams(input.content),
 -    }
 -  }
 -
@@ -667,6 +671,7 @@ index c0b7fd3..0000000
 -    context,
 -    decision,
 -    consequences,
+-    diagrams: parseAdrDiagrams(input.content),
 -  }
 -}
 -
@@ -1131,9 +1136,329 @@ index a05490a..0000000
 -}
 diff --git a/src/worker/parser/index.ts b/src/worker/parser/index.ts
 deleted file mode 100644
-index 729ae72..0000000
+index 4cab8ea..0000000
 --- a/src/worker/parser/index.ts
 +++ /dev/null
-@@ -1,2 +0,0 @@
+@@ -1,3 +0,0 @@
 -export { type AdrDocumentInput, parseAdrDocument, parseAdrDocuments } from './adr'
 -export { buildAelSnapshot, type ParseAelSpecResult, parseAelSpec } from './ael-spec'
+-export { parseAdrDiagrams, parseMermaidDiagram } from './mermaid'
+diff --git a/src/worker/parser/mermaid.test.ts b/src/worker/parser/mermaid.test.ts
+deleted file mode 100644
+index 7ed6473..0000000
+--- a/src/worker/parser/mermaid.test.ts
++++ /dev/null
+@@ -1,120 +0,0 @@
+-import { describe, expect, it } from 'vitest'
+-import { parseAdrDiagrams, parseMermaidDiagram } from './mermaid'
+-
+-describe('Mermaid sequence diagram parser', () => {
+-  it('parses participants, aliases, messages, and self messages in order', () => {
+-    const block = parseMermaidDiagram(
+-      `sequenceDiagram
+-    participant W as Watcher (@parcel/watcher)
+-    actor U as UtilityProcess
+-    participant A as ael CLI
+-    W->>U: .ael/** 変更 (デバウンス後)
+-    U->>A: ael map --json
+-    A-->>U: JSON (stdout)
+-    U->>U: Zod で検証
+-    %% a comment
+-`,
+-      0,
+-    )
+-
+-    expect(block).toEqual({
+-      index: 0,
+-      kind: 'sequence',
+-      source: expect.stringContaining('sequenceDiagram'),
+-      supported: true,
+-      unsupportedSyntax: [],
+-      sequence: {
+-        actors: [
+-          { id: 'W', label: 'Watcher (@parcel/watcher)' },
+-          { id: 'U', label: 'UtilityProcess' },
+-          { id: 'A', label: 'ael CLI' },
+-        ],
+-        steps: [
+-          { from: 'W', to: 'U', label: '.ael/** 変更 (デバウンス後)' },
+-          { from: 'U', to: 'A', label: 'ael map --json' },
+-          { from: 'A', to: 'U', label: 'JSON (stdout)' },
+-          { from: 'U', to: 'U', label: 'Zod で検証' },
+-        ],
+-      },
+-    })
+-  })
+-
+-  it('marks alt, loop, notes, and activation syntax as unsupported', () => {
+-    const block = parseMermaidDiagram(
+-      `sequenceDiagram
+-    participant W as Watcher
+-    participant U as UtilityProcess
+-    W->>U: change
+-    alt 検証成功
+-        U->>U: save
+-    else 検証失敗
+-        U->>U: error
+-    end
+-    loop retry
+-        W->>U: retry
+-    end
+-    Note over W,U: note
+-`,
+-      2,
+-    )
+-
+-    expect(block.kind).toBe('sequence')
+-    expect(block.index).toBe(2)
+-    expect(block.supported).toBe(false)
+-    expect(block.unsupportedSyntax).toEqual(['alt', 'else', 'end', 'loop', 'note'])
+-    expect(block.sequence?.actors.map((actor) => actor.id)).toEqual(['W', 'U'])
+-    expect(block.sequence?.steps).toEqual([
+-      { from: 'W', to: 'U', label: 'change' },
+-      { from: 'U', to: 'U', label: 'save' },
+-      { from: 'U', to: 'U', label: 'error' },
+-      { from: 'W', to: 'U', label: 'retry' },
+-    ])
+-  })
+-
+-  it('marks non-sequence Mermaid diagrams as other and unsupported', () => {
+-    const block = parseMermaidDiagram('graph TD\n  A --> B', 0)
+-    expect(block).toMatchObject({
+-      index: 0,
+-      kind: 'other',
+-      supported: false,
+-      unsupportedSyntax: [],
+-      sequence: null,
+-    })
+-  })
+-
+-  it('extracts only mermaid fenced blocks from ADR Markdown', () => {
+-    const blocks = parseAdrDiagrams(`# ADR
+-
+-\`\`\`ts
+-const notDiagram = true
+-\`\`\`
+-
+-\`\`\`mermaid
+-sequenceDiagram
+-  participant A
+-  participant B
+-  A->>B: hello
+-\`\`\`
+-
+-~~~mermaid
+-graph TD
+-  A --> B
+-~~~
+-`)
+-
+-    expect(blocks).toHaveLength(2)
+-    expect(blocks[0]).toMatchObject({
+-      index: 0,
+-      kind: 'sequence',
+-      supported: true,
+-      sequence: {
+-        actors: [
+-          { id: 'A', label: 'A' },
+-          { id: 'B', label: 'B' },
+-        ],
+-        steps: [{ from: 'A', to: 'B', label: 'hello' }],
+-      },
+-    })
+-    expect(blocks[1]).toMatchObject({ index: 1, kind: 'other', supported: false })
+-  })
+-})
+diff --git a/src/worker/parser/mermaid.ts b/src/worker/parser/mermaid.ts
+deleted file mode 100644
+index 890e85b..0000000
+--- a/src/worker/parser/mermaid.ts
++++ /dev/null
+@@ -1,187 +0,0 @@
+-import type {
+-  AdrDiagramBlock,
+-  AdrSequenceActor,
+-  AdrSequenceDiagram,
+-  AdrSequenceStep,
+-} from '@shared-contracts/domain'
+-
+-const FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*([^\s`]*)?.*$/
+-const MESSAGE_PATTERN = /^(.+?)\s*(-->>|->>|-->|->|--x|-x|--\)|-\))\s*(.+?)\s*:\s*(.*)$/
+-const PARTICIPANT_PATTERN = /^(participant|actor)\s+(.+?)(?:\s+as\s+(.+))?$/i
+-const UNSUPPORTED_KEYWORDS = [
+-  'alt',
+-  'else',
+-  'end',
+-  'opt',
+-  'loop',
+-  'par',
+-  'and',
+-  'critical',
+-  'option',
+-  'break',
+-  'rect',
+-  'activate',
+-  'deactivate',
+-  'autonumber',
+-  'note',
+-  'box',
+-  'link',
+-]
+-
+-function stripQuotes(value: string): string {
+-  const trimmed = value.trim()
+-  if (
+-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+-  ) {
+-    return trimmed.slice(1, -1).trim()
+-  }
+-  return trimmed
+-}
+-
+-function parseSequenceDiagram(lines: readonly string[]): {
+-  sequence: AdrSequenceDiagram
+-  unsupportedSyntax: string[]
+-} {
+-  const actors: AdrSequenceActor[] = []
+-  const actorIds = new Map<string, AdrSequenceActor>()
+-  const steps: AdrSequenceStep[] = []
+-  const unsupported: string[] = []
+-  const unsupportedSeen = new Set<string>()
+-
+-  const addActor = (id: string, label: string): void => {
+-    const normalizedId = id.trim()
+-    if (!normalizedId || actorIds.has(normalizedId)) {
+-      return
+-    }
+-    const actor: AdrSequenceActor = { id: normalizedId, label: label.trim() || normalizedId }
+-    actorIds.set(normalizedId, actor)
+-    actors.push(actor)
+-  }
+-
+-  const markUnsupported = (keyword: string): void => {
+-    const normalized = keyword.toLowerCase()
+-    if (!unsupportedSeen.has(normalized)) {
+-      unsupportedSeen.add(normalized)
+-      unsupported.push(normalized)
+-    }
+-  }
+-
+-  for (const rawLine of lines) {
+-    const line = rawLine.trim()
+-    if (!line || line.startsWith('%%') || /^sequenceDiagram\b/.test(line)) {
+-      continue
+-    }
+-
+-    const participant = PARTICIPANT_PATTERN.exec(line)
+-    if (participant?.[2]) {
+-      const id = stripQuotes(participant[2])
+-      const label = participant[3] ? stripQuotes(participant[3]) : id
+-      addActor(id, label)
+-      continue
+-    }
+-
+-    const message = MESSAGE_PATTERN.exec(line)
+-    if (message?.[1] && message[3]) {
+-      const from = stripQuotes(message[1])
+-      const to = stripQuotes(message[3])
+-      const label = message[4]?.trim() ?? ''
+-      addActor(from, from)
+-      addActor(to, to)
+-      steps.push({ from, to, label })
+-      continue
+-    }
+-
+-    const keyword = line.split(/\s+/)[0]?.toLowerCase() ?? ''
+-    if (keyword && UNSUPPORTED_KEYWORDS.includes(keyword)) {
+-      markUnsupported(keyword)
+-      continue
+-    }
+-    if (line.startsWith('Create ') || line.startsWith('Destroy ')) {
+-      markUnsupported(line.split(/\s+/)[0]?.toLowerCase() ?? line)
+-      continue
+-    }
+-    markUnsupported(keyword || 'unknown')
+-  }
+-
+-  return { sequence: { actors, steps }, unsupportedSyntax: unsupported }
+-}
+-
+-function extractMermaidBlocks(content: string): string[] {
+-  const lines = content.replace(/\r\n/g, '\n').split('\n')
+-  const blocks: string[] = []
+-  let fenceChar: string | null = null
+-  let fenceLength = 0
+-  let language = ''
+-  let buffer: string[] = []
+-
+-  const flush = () => {
+-    if (language.toLowerCase() === 'mermaid') {
+-      blocks.push(buffer.join('\n'))
+-    }
+-    fenceChar = null
+-    fenceLength = 0
+-    language = ''
+-    buffer = []
+-  }
+-
+-  for (const line of lines) {
+-    if (fenceChar === null) {
+-      const match = FENCE_PATTERN.exec(line)
+-      const marker = match?.[1]
+-      if (!marker) {
+-        continue
+-      }
+-      fenceChar = marker[0] ?? '`'
+-      fenceLength = marker.length
+-      language = match?.[2] ?? ''
+-      buffer = []
+-      continue
+-    }
+-
+-    const trimmed = line.trim()
+-    if (
+-      trimmed.length >= fenceLength &&
+-      trimmed.split('').every((character) => character === fenceChar)
+-    ) {
+-      flush()
+-      continue
+-    }
+-    buffer.push(line)
+-  }
+-
+-  if (fenceChar !== null && language.toLowerCase() === 'mermaid') {
+-    blocks.push(buffer.join('\n'))
+-  }
+-
+-  return blocks
+-}
+-
+-export function parseMermaidDiagram(source: string, index: number): AdrDiagramBlock {
+-  const lines = source.replace(/\r\n/g, '\n').split('\n')
+-  const firstContentLine = lines.map((line) => line.trim()).find((line) => line.length > 0)
+-  if (!firstContentLine || !/^sequenceDiagram\b/.test(firstContentLine)) {
+-    return {
+-      index,
+-      kind: 'other',
+-      source,
+-      supported: false,
+-      unsupportedSyntax: [],
+-      sequence: null,
+-    }
+-  }
+-
+-  const { sequence, unsupportedSyntax } = parseSequenceDiagram(lines)
+-  return {
+-    index,
+-    kind: 'sequence',
+-    source,
+-    supported: unsupportedSyntax.length === 0,
+-    unsupportedSyntax,
+-    sequence,
+-  }
+-}
+-
+-export function parseAdrDiagrams(content: string): AdrDiagramBlock[] {
+-  return extractMermaidBlocks(content).map((source, index) => parseMermaidDiagram(source, index))
+-}
