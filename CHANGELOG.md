@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/ynxnty/Archadia/compare/v1.0.0...v1.0.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **home:** remove emblem frame and ASCII label ([443c3b9](https://github.com/ynxnty/Archadia/commit/443c3b962572e6e626dc7ff2d5b75db6f2397ef0))
+* **home:** remove emblem frame and ASCII label ([4cb3925](https://github.com/ynxnty/Archadia/commit/4cb39255448a3014ff79c9ee1b94fbea2f7f0485))
+
 ## [1.0.0](https://github.com/ynxnty/Archadia/compare/v0.1.0...v1.0.0) (2026-12-19)
 
 
