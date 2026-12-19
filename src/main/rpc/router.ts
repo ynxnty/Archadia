@@ -299,6 +299,46 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
         }
       }),
     },
+    componentLinks: {
+      adrComponents: os.componentLinks.adrComponents.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.componentsForAdr(input.id, input.adrId)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof AdrNotFoundError) {
+            throw errors.ADR_NOT_FOUND({
+              message: 'ADR not found',
+              data: { workspaceId: error.workspaceId, adrId: error.adrId },
+            })
+          }
+          throw error
+        }
+      }),
+      componentAdrs: os.componentLinks.componentAdrs.handler(async ({ input, errors }) => {
+        if (!dependencies.adrService) {
+          throw new Error('ADR service is not configured')
+        }
+        try {
+          return await dependencies.adrService.adrsForComponent(input.id, input.componentId)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          throw error
+        }
+      }),
+    },
     graph: {
       layout: os.graph.layout.handler(async ({ input, errors }) => {
         if (!dependencies.graphLayoutService) {

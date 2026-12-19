@@ -48,7 +48,14 @@ function parsedDocument(overrides: Partial<AdrParsedDocument>): AdrParsedDocumen
   }
 }
 
-function setup(files: Record<string, string>, options: { rootPath?: string } = {}) {
+function setup(
+  files: Record<string, string>,
+  options: {
+    rootPath?: string
+    aelComponents?: Parameters<typeof createAdrService>[0]['getAelComponents']
+    madrExtraComponents?: string[]
+  } = {},
+) {
   const root = options.rootPath ?? createWorkspaceDir(files)
   const database = createInMemoryDatabase()
   openDatabases.push(database)
@@ -74,7 +81,7 @@ function setup(files: Record<string, string>, options: { rootPath?: string } = {
           title: 'MADR decision',
           status: 'proposed',
           date: '2026-12-10',
-          components: ['orpc_bridge', 'keychain_vault'],
+          components: ['orpc_bridge', 'keychain_vault', ...(options.madrExtraComponents ?? [])],
           context: 'MADR context',
           decision: 'MADR decision',
           consequences: { positive: ['MADR good'], tradeoffs: ['MADR bad'] },
@@ -130,6 +137,7 @@ function setup(files: Record<string, string>, options: { rootPath?: string } = {
     findWorkspace: (id) => workspaceRepository.findById(id),
     settings,
     parseDocuments,
+    ...(options.aelComponents ? { getAelComponents: options.aelComponents } : {}),
   })
   return { root, database, workspaceRepository, settings, service }
 }
@@ -173,6 +181,7 @@ describe('ADR service', () => {
           format: 'unparsed',
           parsed: false,
           components: ['renderer_fsd'],
+          componentWarnings: [],
         },
         {
           id: 'ADR-0012',
@@ -185,6 +194,7 @@ describe('ADR service', () => {
           format: 'madr',
           parsed: true,
           components: ['orpc_bridge', 'keychain_vault'],
+          componentWarnings: [],
         },
         {
           id: 'ADR-0001',
@@ -197,6 +207,7 @@ describe('ADR service', () => {
           format: 'nygard',
           parsed: true,
           components: [],
+          componentWarnings: [],
         },
       ],
     })
@@ -281,5 +292,124 @@ describe('ADR service', () => {
     const { service } = setup(baseFiles)
     await expect(service.list('missing')).rejects.toBeInstanceOf(WorkspaceNotFoundError)
     await expect(service.detail('workspace-1', 'ADR-9999')).rejects.toBeInstanceOf(AdrNotFoundError)
+  })
+})
+
+describe('ADR Component Links', () => {
+  function aelComponents() {
+    return [
+      {
+        id: 'orpc_bridge',
+        title: 'oRPC Bridge',
+        statement: 'Bridge',
+        description: null,
+        parent: null,
+        external: false,
+        runtime: 'electron_bridge',
+        visibility: null,
+        forbids: [],
+      },
+      {
+        id: 'keychain_vault',
+        title: 'Keychain Vault',
+        statement: 'Vault',
+        description: null,
+        parent: null,
+        external: false,
+        runtime: 'electron_main',
+        visibility: null,
+        forbids: [],
+      },
+    ]
+  }
+
+  it('reports unknown component ids as warnings and excludes them from links', async () => {
+    const getAelComponents = async () => aelComponents()
+    const { service } = setup(baseFiles, {
+      aelComponents: getAelComponents,
+      madrExtraComponents: ['missing_component'],
+    })
+
+    const list = await service.list('workspace-1')
+    const madr = list.adrs.find((adr) => adr.id === 'ADR-0012')
+    expect(madr?.components).toEqual(['orpc_bridge', 'keychain_vault', 'missing_component'])
+    expect(madr?.componentWarnings).toEqual([
+      {
+        code: 'UNKNOWN_COMPONENT_ID',
+        componentId: 'missing_component',
+        message: 'Component "missing_component" is not defined in the AEL Spec',
+      },
+    ])
+
+    const detail = await service.detail('workspace-1', 'ADR-0012')
+    expect(detail.componentWarnings).toEqual(madr?.componentWarnings)
+
+    const adrComponents = await service.componentsForAdr('workspace-1', 'ADR-0012')
+    expect(adrComponents).toEqual({
+      workspaceId: 'workspace-1',
+      adrId: 'ADR-0012',
+      components: [
+        {
+          componentId: 'orpc_bridge',
+          title: 'oRPC Bridge',
+          statement: 'Bridge',
+          parent: null,
+          external: false,
+        },
+        {
+          componentId: 'keychain_vault',
+          title: 'Keychain Vault',
+          statement: 'Vault',
+          parent: null,
+          external: false,
+        },
+      ],
+      warnings: [
+        {
+          code: 'UNKNOWN_COMPONENT_ID',
+          componentId: 'missing_component',
+          message: 'Component "missing_component" is not defined in the AEL Spec',
+        },
+      ],
+    })
+  })
+
+  it('returns component ADRs from declared frontmatter links', async () => {
+    const { service } = setup(baseFiles, { aelComponents: async () => aelComponents() })
+
+    const result = await service.adrsForComponent('workspace-1', 'orpc_bridge')
+    expect(result.workspaceId).toBe('workspace-1')
+    expect(result.componentId).toBe('orpc_bridge')
+    expect(result.adrs.map((adr) => adr.id)).toEqual(['ADR-0012'])
+
+    await expect(service.adrsForComponent('workspace-1', 'missing_component')).resolves.toEqual({
+      workspaceId: 'workspace-1',
+      componentId: 'missing_component',
+      adrs: [],
+    })
+  })
+
+  it('does not warn or create links in a workspace without an AEL Spec', async () => {
+    const { service } = setup(baseFiles, {
+      aelComponents: async () => null,
+      madrExtraComponents: ['missing_component'],
+    })
+
+    const list = await service.list('workspace-1')
+    const madr = list.adrs.find((adr) => adr.id === 'ADR-0012')
+    expect(madr?.components).toEqual(['orpc_bridge', 'keychain_vault', 'missing_component'])
+    expect(madr?.componentWarnings).toEqual([])
+
+    await expect(service.componentsForAdr('workspace-1', 'ADR-0012')).resolves.toEqual({
+      workspaceId: 'workspace-1',
+      adrId: 'ADR-0012',
+      components: [],
+      warnings: [],
+    })
+    await expect(service.adrsForComponent('workspace-1', 'orpc_bridge')).resolves.toEqual({
+      workspaceId: 'workspace-1',
+      componentId: 'orpc_bridge',
+      adrs: [],
+    })
   })
 })

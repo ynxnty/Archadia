@@ -1,12 +1,16 @@
 import { type ContractRouterClient, eventIterator, oc } from '@orpc/contract'
 import { RPC_ERROR_CODES } from '../domain/errors'
 import {
+  adrComponentsInputSchema,
+  adrComponentsOutputSchema,
   adrDetailInputSchema,
   adrDetailSchema,
   adrDirectoryInfoSchema,
   adrListOutputSchema,
   adrParseDocumentsInputSchema,
   adrParseDocumentsOutputSchema,
+  componentAdrsInputSchema,
+  componentAdrsOutputSchema,
   setAdrDirectoryInputSchema,
 } from '../schemas/adr'
 import {
@@ -146,6 +150,10 @@ export const appContract = {
   },
   graph: {
     layout: base.input(graphLayoutInputSchema).output(graphLayoutResultSchema),
+  },
+  componentLinks: {
+    adrComponents: base.input(adrComponentsInputSchema).output(adrComponentsOutputSchema),
+    componentAdrs: base.input(componentAdrsInputSchema).output(componentAdrsOutputSchema),
   },
   adr: {
     directory: base.input(workspaceIdInputSchema).output(adrDirectoryInfoSchema),
