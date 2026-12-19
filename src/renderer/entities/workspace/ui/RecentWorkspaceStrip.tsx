@@ -2,10 +2,12 @@ import type { Workspace } from '@shared-contracts/domain'
 import { Clock, ShieldCheck, Trash2 } from 'lucide-react'
 import { useUIEnv } from '@/shared/config'
 import { formatLastOpened, getWorkspaceDisplayName } from '../lib/workspace-display'
+import { AelStatusPill, type AelStatusSummary } from './AelStatusPill'
 
 export interface RecentWorkspaceStripProps {
   workspace: Workspace
   openPullRequestCount?: number | undefined
+  aelStatus?: AelStatusSummary | undefined
   onOpen?: ((workspace: Workspace) => void) | undefined
   onRemove?: ((workspace: Workspace) => void) | undefined
 }
@@ -13,6 +15,7 @@ export interface RecentWorkspaceStripProps {
 export function RecentWorkspaceStrip({
   workspace,
   openPullRequestCount,
+  aelStatus,
   onOpen,
   onRemove,
 }: RecentWorkspaceStripProps) {
@@ -54,6 +57,9 @@ export function RecentWorkspaceStrip({
           )}
           {!workspace.issueIntegrationEnabled && (
             <span className="text-[10px] opacity-75">Issue/PR off</span>
+          )}
+          {aelStatus && (
+            <AelStatusPill status={aelStatus} testId={`workspace-ael-status-${workspace.id}`} />
           )}
           <span className="inline-flex items-center gap-1 text-[10.5px]">
             <Clock className="w-3 h-3 text-[#2B8B84]" />

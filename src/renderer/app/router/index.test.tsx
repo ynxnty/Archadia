@@ -80,6 +80,23 @@ vi.mock('@/shared/api', () => ({
         }),
       },
     },
+    ael: {
+      status: {
+        queryOptions: ({ input }: { input: { id: string } }) => ({
+          queryKey: [['ael', 'status'], { input }],
+          queryFn: async () => ({
+            workspaceId: input.id,
+            status: 'valid' as const,
+            violationCount: 0,
+            aelVersion: '0.3.0',
+            supportedVersion: '0.3.0',
+            errorCode: null,
+            errorMessage: null,
+            checkedAt: '2026-12-18T00:00:00.000Z',
+          }),
+        }),
+      },
+    },
     adr: {
       directory: {
         queryOptions: ({ input }: { input: { id: string } }) => ({

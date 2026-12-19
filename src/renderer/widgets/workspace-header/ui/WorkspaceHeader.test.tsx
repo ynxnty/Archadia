@@ -67,4 +67,9 @@ describe('WorkspaceHeader', () => {
     renderHeader({ branch: null })
     expect(screen.getByTestId('workspace-branch').textContent).toBe('detached')
   })
+
+  it('shows the workspace AEL Status pill', () => {
+    renderHeader({ aelStatus: { status: 'violations', violationCount: 3 } })
+    expect(screen.getByTestId('workspace-ael-status').textContent).toBe('3 violations')
+  })
 })

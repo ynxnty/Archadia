@@ -2,9 +2,9 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Theme, UIEnvProvider } from '@/shared/config'
-import { StatusPill, type StatusPillStatus } from './StatusPill'
+import { StatusPill, type StatusPillProps, type StatusPillStatus } from './StatusPill'
 
-function renderStatus(status: StatusPillStatus, theme: Theme = 'light') {
+function renderStatus(status: StatusPillProps['status'], theme: Theme = 'light') {
   return render(
     <UIEnvProvider initialSettings={{ theme, motionEnabled: true }}>
       <StatusPill status={status} />
@@ -41,5 +41,18 @@ describe('StatusPill', () => {
     const pill = screen.getByText('Unknown')
     expect(pill.className).toContain('bg-slate-100')
     expect(pill.className).toContain('text-slate-600')
+  })
+
+  it('styles AEL Status labels', () => {
+    renderStatus('Valid')
+    expect(screen.getByText('Valid').className).toContain('bg-emerald-50')
+
+    cleanup()
+    renderStatus('2 violations')
+    expect(screen.getByText('2 violations').className).toContain('bg-rose-50')
+
+    cleanup()
+    renderStatus('Unsupported AEL')
+    expect(screen.getByText('Unsupported AEL').className).toContain('bg-amber-50')
   })
 })

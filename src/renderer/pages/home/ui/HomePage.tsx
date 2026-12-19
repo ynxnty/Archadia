@@ -1,5 +1,5 @@
 import type { Workspace } from '@shared-contracts/domain'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, Compass, FolderGit2, Plus, Search, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -29,6 +29,12 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
   const workspacesQuery = useQuery(orpc.workspace.list.queryOptions())
   const openPullRequestCountsQuery = useQuery(orpc.github.openPullRequestCounts.queryOptions())
+  const workspaces = workspacesQuery.data ?? []
+  const aelStatusQueries = useQueries({
+    queries: workspaces.map((workspace) =>
+      orpc.ael.status.queryOptions({ input: { id: workspace.id } }),
+    ),
+  })
 
   const checkUpdatesMutation = useMutation({
     mutationFn: () => rpcClient.app.updates.check({ force: true }),
@@ -51,7 +57,11 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
   const [pickerOpen, setPickerOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
 
-  const workspaces = workspacesQuery.data ?? []
+  const aelStatuses = useMemo(
+    () =>
+      new Map(workspaces.map((workspace, index) => [workspace.id, aelStatusQueries[index]?.data])),
+    [workspaces, aelStatusQueries],
+  )
   const openPullRequestCounts = useMemo(
     () =>
       new Map(
@@ -250,6 +260,7 @@ export function HomePage({ onRegisterWorkspace, onOpenWorkspace, onOpenAuth }: H
                         ? (openPullRequestCounts.get(workspace.id) ?? 0)
                         : undefined
                     }
+                    aelStatus={aelStatuses.get(workspace.id)}
                     onOpen={openWorkspace}
                     onRemove={unregisterWorkspace}
                   />

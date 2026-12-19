@@ -142,18 +142,20 @@ app.whenReady().then(() => {
       const workerOptions = options?.signal ? { signal: options.signal } : {}
       return workerConnection.client.watcher.watch(input, workerOptions)
     },
-    onEvent: (workspaceId, kind) => {
-      void aelSpecService.handleWatchEvent(workspaceId, kind).catch(() => {
-        // Keep watching even if a single AEL reload fails.
-      })
-      void aelStatusService.handleWatchEvent(workspaceId, kind).catch(() => {
-        // Keep watching even if a single AEL status check fails.
-      })
-      if (kind === 'adr') {
-        void adrService.list(workspaceId).catch(() => {
-          // Keep watching even if re-indexing ADRs fails.
-        })
-      }
+    onEvent: async (workspaceId, kind) => {
+      await Promise.all([
+        aelSpecService.handleWatchEvent(workspaceId, kind).catch(() => {
+          // Keep watching even if a single AEL reload fails.
+        }),
+        aelStatusService.handleWatchEvent(workspaceId, kind).catch(() => {
+          // Keep watching even if a single AEL status check fails.
+        }),
+        kind === 'adr'
+          ? adrService.list(workspaceId).catch(() => {
+              // Keep watching even if re-indexing ADRs fails.
+            })
+          : undefined,
+      ])
     },
   })
   const patStore = createPatStore({

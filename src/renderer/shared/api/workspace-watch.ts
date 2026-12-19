@@ -25,6 +25,9 @@ export function invalidateQueriesForWorkspaceEvent(
         queryClient.invalidateQueries({
           queryKey: orpc.ael.spec.queryKey({ input: { id: workspaceId } }),
         }),
+        queryClient.invalidateQueries({
+          queryKey: orpc.ael.status.queryKey({ input: { id: workspaceId } }),
+        }),
       ]
     case 'adr':
       return [
