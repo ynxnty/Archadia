@@ -31,8 +31,10 @@ export async function launchArchadia(
   options: LaunchArchadiaOptions = {},
 ): Promise<RunningArchadia> {
   const ownsUserDataDir = options.userDataDir === undefined
+  // Use the OS realpath so Windows 8.3 short paths match the paths normalized by the app.
   const userDataDir =
-    options.userDataDir ?? realpathSync(mkdtempSync(join(tmpdir(), 'archadia-e2e-user-data-')))
+    options.userDataDir ??
+    realpathSync.native(mkdtempSync(join(tmpdir(), 'archadia-e2e-user-data-')))
   const env = createEnvironment(options.env ?? {})
 
   let application: ElectronApplication
