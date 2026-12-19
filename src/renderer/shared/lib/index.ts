@@ -11,3 +11,9 @@ export {
   type RenderEmblemRowsOptions,
   renderEmblemRows,
 } from './emblem-ascii'
+export {
+  buildOrthogonalPath,
+  type OrthogonalPath,
+  type OrthogonalPoint,
+  pointsToPath,
+} from './orthogonal-path'

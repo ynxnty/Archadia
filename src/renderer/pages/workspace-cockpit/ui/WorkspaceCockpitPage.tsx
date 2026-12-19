@@ -92,7 +92,7 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
           </div>
         )}
 
-        {mode === 'spatial' ? <SpatialCanvas /> : <SplitPaneIde />}
+        {mode === 'spatial' ? <SpatialCanvas workspaceId={workspaceId} /> : <SplitPaneIde />}
 
         <WorkspaceDrawers
           workspaceId={workspaceId}
