@@ -18,6 +18,7 @@ import {
   WorkspaceNotFoundError,
 } from '../workspace/errors'
 import type { GraphLayoutService } from '../workspace/graph-layout-service'
+import type { ImpactService } from '../workspace/impact-service'
 import type { WorkspaceService } from '../workspace/service'
 import type { WorkspaceWatcherService } from '../workspace/watcher-service'
 
@@ -34,6 +35,7 @@ export interface MainRpcDependencies {
   aelSpecService?: AelSpecService | undefined
   aelStatusService?: AelStatusService | undefined
   graphLayoutService?: GraphLayoutService | undefined
+  impactService?: ImpactService | undefined
   adrService?: AdrService | undefined
   externalLinkOpener?: ExternalLinkOpener | undefined
   pickFolder: () => Promise<string | null>
@@ -123,6 +125,40 @@ export function createMainRouter(dependencies: MainRpcDependencies) {
       status: os.auth.status.handler(() => dependencies.authService.getStatus()),
       setPat: os.auth.setPat.handler(({ input }) => dependencies.authService.setPat(input.token)),
       removePat: os.auth.removePat.handler(() => dependencies.authService.removePat()),
+    },
+    impact: {
+      pullRequest: os.impact.pullRequest.handler(async ({ input, errors }) => {
+        if (!dependencies.impactService) {
+          throw new Error('Impact service is not configured')
+        }
+        try {
+          return await dependencies.impactService.evaluatePullRequest(input.id, input.number)
+        } catch (error) {
+          if (error instanceof WorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof GithubWorkspaceNotFoundError) {
+            throw errors.WORKSPACE_NOT_FOUND({
+              message: 'Workspace not found',
+              data: { workspaceId: error.workspaceId },
+            })
+          }
+          if (error instanceof GithubRequestError) {
+            throw errors.GITHUB_REQUEST_FAILED({
+              message: error.message,
+              data: {
+                kind: error.kind,
+                status: error.status,
+                retryAt: error.retryAt,
+              },
+            })
+          }
+          throw error
+        }
+      }),
     },
     github: {
       sync: os.github.sync.handler(({ input }) => {
