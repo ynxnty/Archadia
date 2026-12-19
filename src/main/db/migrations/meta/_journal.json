@@ -43,6 +43,13 @@
       "when": 1797661462396,
       "tag": "0005_graph_layout_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797661600000,
+      "tag": "0006_search_fts",
+      "breakpoints": true
     }
   ]
 }

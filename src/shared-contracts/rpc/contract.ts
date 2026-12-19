@@ -60,6 +60,7 @@ import {
   workerUnavailableErrorDataSchema,
   workspaceNotFoundErrorDataSchema,
 } from '../schemas/rpc'
+import { searchQueryInputSchema, searchQueryResultSchema } from '../schemas/search'
 import { checkForUpdatesInputSchema, updateCheckResultSchema } from '../schemas/update'
 import { workerWatchEventSchema, workerWatchInputSchema } from '../schemas/watcher'
 import {
@@ -163,6 +164,9 @@ export const appContract = {
   componentLinks: {
     adrComponents: base.input(adrComponentsInputSchema).output(adrComponentsOutputSchema),
     componentAdrs: base.input(componentAdrsInputSchema).output(componentAdrsOutputSchema),
+  },
+  search: {
+    query: base.input(searchQueryInputSchema).output(searchQueryResultSchema),
   },
   adr: {
     directory: base.input(workspaceIdInputSchema).output(adrDirectoryInfoSchema),

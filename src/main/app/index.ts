@@ -9,6 +9,7 @@ import { createAppearanceSettingsRepository } from '../db/repositories/appearanc
 import { createGithubSyncCacheRepository } from '../db/repositories/github-cache'
 import { createGithubCredentialRepository } from '../db/repositories/github-credentials'
 import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
+import { createSearchRepository } from '../db/repositories/search'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
 import { createGithubRestClient } from '../github/client/rest-client'
 import { type GithubSyncScheduler, startGithubSyncScheduler } from '../github/sync/scheduler'
@@ -25,6 +26,7 @@ import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createAelStatusService } from '../workspace/ael-status-service'
 import { createGraphLayoutService } from '../workspace/graph-layout-service'
 import { createImpactService } from '../workspace/impact-service'
+import { createSearchService } from '../workspace/search-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
   createWorkspaceWatcherService,
@@ -81,6 +83,7 @@ app.whenReady().then(() => {
   applyContentSecurityPolicy(session.defaultSession, { devServerUrl: rendererUrl })
 
   const appearanceSettings = createAppearanceSettingsRepository(databaseConnection.db)
+  const searchRepository = createSearchRepository(databaseConnection.db)
   const workspaceService = createWorkspaceService({
     repository: createWorkspaceRepository(databaseConnection.db),
   })
@@ -108,6 +111,7 @@ app.whenReady().then(() => {
       const spec = await aelSpecService.get(id)
       return spec.status === 'ready' ? (spec.snapshot?.components ?? null) : null
     },
+    searchIndex: searchRepository,
   })
   const aelStatusService = createAelStatusService({
     repository: createAelStatusRepository(databaseConnection.db),
@@ -145,6 +149,11 @@ app.whenReady().then(() => {
       void aelStatusService.handleWatchEvent(workspaceId, kind).catch(() => {
         // Keep watching even if a single AEL status check fails.
       })
+      if (kind === 'adr') {
+        void adrService.list(workspaceId).catch(() => {
+          // Keep watching even if re-indexing ADRs fails.
+        })
+      }
     },
   })
   const patStore = createPatStore({
@@ -164,6 +173,11 @@ app.whenReady().then(() => {
     }),
     findWorkspace: (id) => workspaceService.get(id),
     listWorkspaces: () => workspaceService.list(),
+    searchIndex: searchRepository,
+  })
+  const searchService = createSearchService({
+    repository: searchRepository,
+    findWorkspace: (id) => workspaceService.get(id),
   })
   const impactService = createImpactService({
     findWorkspace: (id) => workspaceService.get(id),
@@ -190,6 +204,7 @@ app.whenReady().then(() => {
       updateService,
       githubSyncService,
       impactService,
+      searchService,
       githubSyncScheduler,
       aelVersion: () => {
         if (!workerConnection) {
