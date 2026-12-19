@@ -24,6 +24,7 @@ export interface GithubSyncService {
   listOpenPullRequestCounts: () => GithubWorkspaceOpenPullRequestCount[]
   getPullRequestFiles: (workspaceId: string, pullNumber: number) => Promise<GithubPullRequestFiles>
   getIssueDetail: (workspaceId: string, issueNumber: number) => Promise<GithubIssueDetail>
+  getClosingIssues: (workspaceId: string, pullNumber: number) => Promise<number[]>
 }
 
 export interface GithubSyncServiceDependencies {
@@ -263,6 +264,18 @@ export function createGithubSyncService(
         throw toFailure(result)
       }
       return mapRawIssueDetail(result.data)
+    },
+    getClosingIssues: async (workspaceId, pullNumber) => {
+      const target = requireGithubTarget(workspaceId)
+      const result = await restClient.fetchClosingIssuesReferences({
+        owner: target.owner,
+        repo: target.repo,
+        pullNumber,
+      })
+      if (result.kind !== 'ok') {
+        throw toFailure(result)
+      }
+      return result.data
     },
   }
 }

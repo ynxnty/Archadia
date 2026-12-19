@@ -27,6 +27,7 @@ import { createAelSpecService } from '../workspace/ael-spec-service'
 import { createAelStatusService } from '../workspace/ael-status-service'
 import { createGraphLayoutService } from '../workspace/graph-layout-service'
 import { createImpactService } from '../workspace/impact-service'
+import { createLinkService } from '../workspace/link-service'
 import { createSearchService } from '../workspace/search-service'
 import { createWorkspaceService } from '../workspace/service'
 import {
@@ -194,6 +195,13 @@ app.whenReady().then(() => {
       return workerConnection.client.impact.evaluate(input)
     },
   })
+  const linkService = createLinkService({
+    findWorkspace: (id) => workspaceService.get(id),
+    listGithubItems: (id) => githubSyncService.listWorkspaceItems(id),
+    getClosingIssues: (id, pullNumber) => githubSyncService.getClosingIssues(id, pullNumber),
+    evaluateImpact: (id, pullNumber) => impactService.evaluatePullRequest(id, pullNumber),
+    listAdrs: (id) => adrService.list(id),
+  })
   githubSyncScheduler = startGithubSyncScheduler({
     syncAll: () => githubSyncService.syncAllWorkspaces(),
     syncWorkspace: (id) => githubSyncService.syncWorkspace(id),
@@ -208,6 +216,7 @@ app.whenReady().then(() => {
       updateService,
       githubSyncService,
       impactService,
+      linkService,
       searchService,
       githubSyncScheduler,
       aelVersion: () => {
