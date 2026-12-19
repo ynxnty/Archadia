@@ -1,4 +1,5 @@
 import { AlertTriangle, Network } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useUIEnv } from '@/shared/config'
 
 export interface CanvasStatePanelProps {
@@ -7,6 +8,7 @@ export interface CanvasStatePanelProps {
   title: string
   description: string
   details?: string[]
+  actions?: ReactNode
 }
 
 export function CanvasStatePanel({
@@ -15,6 +17,7 @@ export function CanvasStatePanel({
   title,
   description,
   details = [],
+  actions,
 }: CanvasStatePanelProps) {
   const { isDark } = useUIEnv()
   const isError = tone === 'error'
@@ -79,6 +82,7 @@ export function CanvasStatePanel({
           ))}
         </div>
       )}
+      {actions && <div className="mt-4 flex justify-center">{actions}</div>}
     </div>
   )
 }

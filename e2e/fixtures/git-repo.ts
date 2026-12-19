@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
@@ -31,6 +39,7 @@ const defaultFiles: Record<string, string> = {
 export interface CreateGitFixtureOptions {
   files?: Record<string, string>
   copyAel?: boolean
+  omitFlows?: boolean
   originUrl?: string | null
   branch?: string
 }
@@ -80,6 +89,20 @@ export function createGitFixture(options: CreateGitFixtureOptions = {}): GitFixt
         recursive: true,
         filter: (source) => !relative(sourceAel, source).split(sep).includes('.gen'),
       })
+      if (options.omitFlows) {
+        const flowsPath = join(fixturePath, '.ael', 'flows.k')
+        const content = readFileSync(flowsPath, 'utf8')
+        const flowsMarker = content.indexOf('# Flows')
+        if (flowsMarker === -1) {
+          throw new Error('Could not find the Flows section in the AEL fixture')
+        }
+        const sectionStart = content.lastIndexOf('# ---', flowsMarker)
+        writeFileSync(
+          flowsPath,
+          `${content.slice(0, sectionStart === -1 ? flowsMarker : sectionStart).trimEnd()}\n`,
+          'utf8',
+        )
+      }
     }
 
     for (const [relativePath, contents] of Object.entries({

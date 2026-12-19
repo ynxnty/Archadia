@@ -122,9 +122,11 @@ function CanvasControls({ onResetPositions }: { onResetPositions: () => Promise<
 function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
   const { isDark } = useUIEnv()
   const queryClient = useQueryClient()
+  const diagramMode = useArchitectureCanvasStore((state) => state.diagramMode)
+  const setDiagramMode = useArchitectureCanvasStore((state) => state.setDiagramMode)
   const layoutInput = useMemo(
-    () => ({ id: workspaceId, mode: 'architecture' as const }),
-    [workspaceId],
+    () => ({ id: workspaceId, mode: diagramMode }),
+    [diagramMode, workspaceId],
   )
   const specQuery = useQuery(orpc.ael.spec.queryOptions({ input: { id: workspaceId } }))
   const layoutQuery = useQuery({
@@ -146,7 +148,7 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
     mutationFn: (input: { componentId: string; x: number; y: number }) =>
       rpcClient.graph.setNodePosition({
         id: workspaceId,
-        mode: 'architecture',
+        mode: diagramMode,
         componentId: input.componentId,
         x: input.x,
         y: input.y,
@@ -156,7 +158,7 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
     },
   })
   const resetPositionsMutation = useMutation({
-    mutationFn: () => rpcClient.graph.resetNodePositions({ id: workspaceId, mode: 'architecture' }),
+    mutationFn: () => rpcClient.graph.resetNodePositions({ id: workspaceId, mode: diagramMode }),
     onSuccess: (result) => {
       queryClient.setQueryData(layoutQueryKey, result)
     },
@@ -226,14 +228,19 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
     if (!layoutQuery.data) {
       return []
     }
-    const stroke = isDark ? '#2A425E' : '#94A3B8'
+    const isDataFlow = diagramMode === 'dataflow'
+    const stroke = isDataFlow ? '#2B8B84' : isDark ? '#2A425E' : '#94A3B8'
     return layoutQuery.data.edges.map((edge) => ({
       id: edge.id,
       type: 'architecture',
       source: edge.sourceComponentId,
       target: edge.targetComponentId,
-      data: { points: edge.points, variant: 'architecture' },
-      style: { stroke, strokeWidth: 1.75 },
+      data: { points: edge.points, variant: diagramMode },
+      style: {
+        stroke,
+        strokeWidth: isDataFlow ? 2.2 : 1.75,
+        ...(isDataFlow ? { strokeDasharray: '6 5' } : {}),
+      },
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color: stroke,
@@ -241,7 +248,7 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
         height: 14,
       },
     }))
-  }, [layoutQuery.data, isDark])
+  }, [layoutQuery.data, diagramMode, isDark])
 
   if (specQuery.isPending) {
     return (
@@ -317,7 +324,7 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
         <div
           className={`text-[11px] font-semibold ${isDark ? 'text-[#8FAAB8]' : 'text-slate-500'}`}
         >
-          Computing architecture layout…
+          Computing {diagramMode === 'dataflow' ? 'data flow' : 'architecture'} layout…
         </div>
       </div>
     )
@@ -331,6 +338,28 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
           eyebrow="Workspace · Layout"
           title="レイアウトを計算できませんでした"
           description="アーキテクチャ図のレイアウト計算に失敗しました。"
+        />
+      </div>
+    )
+  }
+
+  if (diagramMode === 'dataflow' && !layoutQuery.data?.hasFlow) {
+    return (
+      <div className="absolute inset-0 flex items-center justify-center p-6 pb-20">
+        <CanvasStatePanel
+          eyebrow="Data Flow モード"
+          title="Flow が定義されていません"
+          description="この AEL Spec には Flow エンティティがありません。Architecture モードでは Component と uses の関係を表示できます。"
+          details={['ael inspect --all --json', 'flows: []']}
+          actions={
+            <button
+              type="button"
+              onClick={() => setDiagramMode('architecture')}
+              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#2B8B84] to-[#243D78] text-[#E8F6FA] text-[10.5px] font-semibold cursor-pointer hover:brightness-110"
+            >
+              Architecture モードに切り替え
+            </button>
+          }
         />
       </div>
     )

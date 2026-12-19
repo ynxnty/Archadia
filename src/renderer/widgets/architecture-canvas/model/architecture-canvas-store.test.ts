@@ -5,6 +5,7 @@ beforeEach(() => {
   useArchitectureCanvasStore.setState({
     selectedComponentId: null,
     inspectorOpen: false,
+    diagramMode: 'architecture',
     viewport: null,
   })
 })
@@ -24,6 +25,17 @@ describe('architecture canvas store', () => {
 
     useArchitectureCanvasStore.getState().clearSelection()
     expect(useArchitectureCanvasStore.getState().selectedComponentId).toBeNull()
+  })
+
+  it('switches the diagram mode and closes the inspector', () => {
+    useArchitectureCanvasStore.getState().selectComponent('renderer_fsd')
+    useArchitectureCanvasStore.getState().setDiagramMode('dataflow')
+    expect(useArchitectureCanvasStore.getState().diagramMode).toBe('dataflow')
+    expect(useArchitectureCanvasStore.getState().selectedComponentId).toBeNull()
+    expect(useArchitectureCanvasStore.getState().inspectorOpen).toBe(false)
+
+    useArchitectureCanvasStore.getState().setDiagramMode('architecture')
+    expect(useArchitectureCanvasStore.getState().diagramMode).toBe('architecture')
   })
 
   it('stores the viewport', () => {
