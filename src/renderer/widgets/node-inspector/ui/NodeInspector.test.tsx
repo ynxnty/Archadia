@@ -133,6 +133,30 @@ describe('NodeInspector', () => {
     expect(onSelectPullRequest).toHaveBeenCalledWith(2)
   })
 
+  it('lists linked ADRs and opens one from the inspector', () => {
+    const onOpenAdr = vi.fn()
+    render(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>
+        <NodeInspector
+          component={component}
+          binding={binding}
+          invariants={invariants}
+          linkedAdrs={[
+            { id: 'ADR-0001', title: 'Record architecture decisions', status: 'accepted' },
+          ]}
+          onOpenAdr={onOpenAdr}
+          onClose={() => undefined}
+        />
+      </UIEnvProvider>,
+    )
+
+    const adrButton = screen.getByTestId('component-inspector-linked-adr-ADR-0001')
+    expect(adrButton.textContent).toContain('ADR-0001')
+    expect(adrButton.textContent).toContain('Record architecture decisions')
+    fireEvent.click(adrButton)
+    expect(onOpenAdr).toHaveBeenCalledWith('ADR-0001')
+  })
+
   it('closes via the close button', () => {
     const onClose = vi.fn()
     render(

@@ -130,8 +130,14 @@ function CanvasControls({ onResetPositions }: { onResetPositions: () => Promise<
   )
 }
 
-function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
-  const { isDark } = useUIEnv()
+function ArchitectureCanvasContent({
+  workspaceId,
+  onOpenAdr,
+}: {
+  workspaceId: string
+  onOpenAdr?: ((adrId: string) => void) | undefined
+}) {
+  const { isDark, motionEnabled } = useUIEnv()
   const queryClient = useQueryClient()
   const diagramMode = useArchitectureCanvasStore((state) => state.diagramMode)
   const setDiagramMode = useArchitectureCanvasStore((state) => state.setDiagramMode)
@@ -165,6 +171,16 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
   const linksQuery = useQuery({
     ...orpc.links.resolve.queryOptions({ input: { id: workspaceId } }),
     enabled: linksEnabled,
+  })
+  const focusRequest = useArchitectureCanvasStore((state) => state.focusRequest)
+  const clearFocusRequest = useArchitectureCanvasStore((state) => state.clearFocusRequest)
+  const reactFlow = useReactFlow()
+  const adrLinksEnabled = inspectorOpen && selectedComponentId !== null
+  const componentAdrsQuery = useQuery({
+    ...orpc.componentLinks.componentAdrs.queryOptions({
+      input: { id: workspaceId, componentId: selectedComponentId ?? '' },
+    }),
+    enabled: adrLinksEnabled,
   })
 
   const [nodes, setNodes] = useState<ArchitectureFlowNode[]>([])
@@ -240,6 +256,15 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
       .filter((pullRequest) => pullRequest.impactedComponentIds.includes(selectedComponentId))
       .map((pullRequest) => ({ number: pullRequest.number, title: pullRequest.title }))
   }, [linksQuery.data, selectedComponentId])
+  const linkedAdrs = useMemo(
+    () =>
+      (componentAdrsQuery.data?.adrs ?? []).map((adr) => ({
+        id: adr.id,
+        title: adr.title,
+        status: adr.status,
+      })),
+    [componentAdrsQuery.data],
+  )
 
   useEffect(() => {
     if (!layoutQuery.data) {
@@ -270,6 +295,22 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
       ),
     )
   }, [selectedComponentId])
+
+  useEffect(() => {
+    if (!focusRequest) {
+      return
+    }
+    if (!nodes.some((node) => node.id === focusRequest.componentId)) {
+      return
+    }
+    void reactFlow.fitView({
+      nodes: [{ id: focusRequest.componentId }],
+      padding: 0.6,
+      maxZoom: 1.2,
+      duration: motionEnabled ? 250 : 0,
+    })
+    clearFocusRequest()
+  }, [clearFocusRequest, focusRequest, motionEnabled, nodes, reactFlow])
 
   const handleNodesChange = useCallback<OnNodesChange<ArchitectureFlowNode>>((changes) => {
     setNodes((current) => applyNodeChanges(changes, current))
@@ -479,6 +520,10 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
           linkedPullRequestsLoading={linksEnabled && linksQuery.isPending}
           linkedPullRequestsError={linksQuery.isError}
           onSelectPullRequest={setOverlayPrNumber}
+          linkedAdrs={linkedAdrs}
+          linkedAdrsLoading={adrLinksEnabled && componentAdrsQuery.isPending}
+          linkedAdrsError={componentAdrsQuery.isError}
+          onOpenAdr={onOpenAdr}
           onClose={closeInspector}
         />
       )}
@@ -488,13 +533,14 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
 
 export interface ArchitectureCanvasProps {
   workspaceId: string
+  onOpenAdr?: ((adrId: string) => void) | undefined
 }
 
-export function ArchitectureCanvas({ workspaceId }: ArchitectureCanvasProps) {
+export function ArchitectureCanvas({ workspaceId, onOpenAdr }: ArchitectureCanvasProps) {
   return (
     <div className="relative flex-1 min-h-0">
       <ReactFlowProvider>
-        <ArchitectureCanvasContent workspaceId={workspaceId} />
+        <ArchitectureCanvasContent workspaceId={workspaceId} onOpenAdr={onOpenAdr} />
       </ReactFlowProvider>
     </div>
   )

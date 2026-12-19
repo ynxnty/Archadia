@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { AlertTriangle, Network, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { AdrDecisionCards, MarkdownDocument } from '@/entities/adr'
 import { orpc } from '@/shared/api'
@@ -8,13 +8,25 @@ import { useUIEnv } from '@/shared/config'
 export interface AdrDetailModalProps {
   workspaceId: string
   adrId: string | null
+  onNavigateToComponent?: ((componentId: string) => void) | undefined
   onClose: () => void
 }
 
-export function AdrDetailModal({ workspaceId, adrId, onClose }: AdrDetailModalProps) {
+export function AdrDetailModal({
+  workspaceId,
+  adrId,
+  onNavigateToComponent,
+  onClose,
+}: AdrDetailModalProps) {
   const { isDark } = useUIEnv()
   const detailQuery = useQuery({
     ...orpc.adr.detail.queryOptions({
+      input: { id: workspaceId, adrId: adrId ?? '' },
+    }),
+    enabled: adrId !== null,
+  })
+  const linkedComponentsQuery = useQuery({
+    ...orpc.componentLinks.adrComponents.queryOptions({
       input: { id: workspaceId, adrId: adrId ?? '' },
     }),
     enabled: adrId !== null,
@@ -38,6 +50,17 @@ export function AdrDetailModal({ workspaceId, adrId, onClose }: AdrDetailModalPr
   }
 
   const detail = detailQuery.data
+  const warnings = detail?.componentWarnings ?? []
+  const warningIds = new Set(warnings.map((warning) => warning.componentId))
+  const linkedComponents = new Map(
+    (linkedComponentsQuery.data?.components ?? []).map((component) => [
+      component.componentId,
+      component,
+    ]),
+  )
+  const alertClass = isDark
+    ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+    : 'bg-amber-50 border-amber-200 text-amber-900'
 
   return (
     <div
@@ -104,6 +127,98 @@ export function AdrDetailModal({ workspaceId, adrId, onClose }: AdrDetailModalPr
           {detailQuery.isError && (
             <div role="status" className="py-10 text-center text-[11px] text-rose-500">
               Failed to load ADR.
+            </div>
+          )}
+          {detail && (
+            <div className="mb-4 space-y-3">
+              {warnings.length > 0 && (
+                <div
+                  role="status"
+                  data-testid="adr-detail-component-warning"
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-[10.5px] leading-relaxed ${alertClass}`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    Unknown component id:{' '}
+                    {warnings.map((warning) => warning.componentId).join(', ')}
+                    {' — '}not defined in the AEL Spec.
+                  </span>
+                </div>
+              )}
+              <div
+                data-testid="adr-component-links"
+                className={`p-3.5 rounded-xl border space-y-2 ${
+                  isDark ? 'bg-[#090D14] border-white/[0.07]' : 'bg-white border-slate-200/90'
+                }`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  Component Links (frontmatter components:)
+                </div>
+                {detail.components.length === 0 ? (
+                  <p className="text-[10.5px] text-slate-400">No linked components.</p>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {detail.components.map((componentId) => {
+                      const linked = linkedComponents.get(componentId)
+                      const unknown = warningIds.has(componentId)
+                      if (!linked) {
+                        return (
+                          <span
+                            key={componentId}
+                            data-testid={`adr-detail-component-${componentId}`}
+                            data-unknown={unknown ? 'true' : 'false'}
+                            title={
+                              unknown
+                                ? 'This component id does not exist in the AEL Spec'
+                                : undefined
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium ${
+                              unknown
+                                ? isDark
+                                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                                  : 'bg-amber-50 border-amber-200 text-amber-900'
+                                : isDark
+                                  ? 'bg-[#161E31] border-white/10 text-slate-400'
+                                  : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {unknown ? (
+                              <AlertTriangle className="w-3 h-3" />
+                            ) : (
+                              <Network className="w-3 h-3" />
+                            )}
+                            {componentId}
+                          </span>
+                        )
+                      }
+                      return (
+                        <button
+                          key={componentId}
+                          type="button"
+                          data-testid={`adr-detail-component-${componentId}`}
+                          data-unknown="false"
+                          title={`Move to ${linked.title || componentId} on the diagram`}
+                          onClick={() => onNavigateToComponent?.(componentId)}
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                            isDark
+                              ? 'bg-[#161E31] hover:bg-indigo-500/20 border-white/10 text-slate-300 hover:text-indigo-300'
+                              : 'bg-slate-100 hover:bg-indigo-50 border-slate-200 text-slate-700 hover:text-indigo-700'
+                          }`}
+                        >
+                          <Network className="w-3 h-3" />
+                          <span className="font-semibold">{linked.title || componentId}</span>
+                          <span className="font-mono opacity-70">{componentId}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {linkedComponentsQuery.isError && (
+                  <div role="status" className="text-[10.5px] text-amber-500">
+                    Could not resolve Component Links.
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {detail &&
