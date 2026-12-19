@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -143,6 +143,27 @@ describe('workspace service', () => {
       expect(duplicate.workspace.id).toBe(first.workspace.id)
       expect(duplicate.workspace.createdAt).toBe(first.workspace.createdAt)
       expect(duplicate.workspace.lastOpenedAt).not.toBe(first.workspace.lastOpenedAt)
+      expect(service.list()).toHaveLength(1)
+    } finally {
+      connection.close()
+    }
+  })
+
+  it('returns the existing workspace when registered through an alias path', async () => {
+    const { connection, service } = setupService()
+    try {
+      const root = createGitRepository('https://github.com/acme/archadia.git')
+      const aliasParent = createTempDirectory()
+      const alias = join(aliasParent, 'alias')
+      symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir')
+
+      const first = await service.register(root)
+      const duplicate = await service.register(alias)
+
+      expect(duplicate.alreadyRegistered).toBe(true)
+      expect(duplicate.normalized).toBe(false)
+      expect(duplicate.workspace.id).toBe(first.workspace.id)
+      expect(duplicate.workspace.localPath).toBe(first.workspace.localPath)
       expect(service.list()).toHaveLength(1)
     } finally {
       connection.close()
