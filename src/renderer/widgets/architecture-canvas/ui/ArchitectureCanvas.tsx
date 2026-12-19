@@ -15,6 +15,12 @@ import {
 import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type ArchNodeCardData, buildArchNodeCardDataMap } from '@/entities/arch-node'
+import {
+  buildImpactedComponentMap,
+  computeImpactedEdgeIds,
+  type ImpactedComponentDelta,
+  usePrImpactOverlayStore,
+} from '@/features/pr-impact-overlay'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { NodeInspector } from '@/widgets/node-inspector'
@@ -30,6 +36,8 @@ function buildFlowNodes(
   layout: GraphLayoutResult,
   nodeDataById: ReadonlyMap<string, ArchNodeCardData>,
   selectedComponentId: string | null,
+  impactedDeltaById: ReadonlyMap<string, ImpactedComponentDelta>,
+  overlayActive: boolean,
 ): ArchitectureFlowNode[] {
   return layout.nodes.map((node) => {
     const archNode = nodeDataById.get(node.componentId) ?? {
@@ -43,6 +51,7 @@ function buildFlowNodes(
       footerLeft: '',
       footerRight: '',
     }
+    const impactDelta = overlayActive ? impactedDeltaById.get(node.componentId) : undefined
     return {
       id: node.componentId,
       type: 'architecture',
@@ -51,6 +60,8 @@ function buildFlowNodes(
       data: {
         archNode,
         selected: node.componentId === selectedComponentId,
+        impacted: impactDelta !== undefined,
+        impactDelta,
       },
     }
   })
@@ -140,6 +151,21 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
   const closeInspector = useArchitectureCanvasStore((state) => state.closeInspector)
   const viewport = useArchitectureCanvasStore((state) => state.viewport)
   const setViewport = useArchitectureCanvasStore((state) => state.setViewport)
+  const overlayPrNumber = usePrImpactOverlayStore((state) => state.overlayPrNumber)
+  const setOverlayPrNumber = usePrImpactOverlayStore((state) => state.setOverlayPrNumber)
+  const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
+  const overlayImpactQuery = useQuery({
+    ...orpc.impact.pullRequest.queryOptions({
+      input: { id: workspaceId, number: overlayPrNumber ?? 0 },
+    }),
+    enabled: overlayPrNumber !== null,
+  })
+  const linksEnabled =
+    inspectorOpen && selectedComponentId !== null && authStatusQuery.data?.authenticated === true
+  const linksQuery = useQuery({
+    ...orpc.links.resolve.queryOptions({ input: { id: workspaceId } }),
+    enabled: linksEnabled,
+  })
 
   const [nodes, setNodes] = useState<ArchitectureFlowNode[]>([])
 
@@ -197,6 +223,23 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
         : [],
     [selectedComponent, snapshot],
   )
+  const overlayImpact = overlayPrNumber !== null ? (overlayImpactQuery.data ?? null) : null
+  const impactedDeltaById = useMemo(
+    () =>
+      overlayImpact
+        ? buildImpactedComponentMap(overlayImpact.impactedComponents)
+        : new Map<string, ImpactedComponentDelta>(),
+    [overlayImpact],
+  )
+  const impactedComponentIds = useMemo(() => new Set(impactedDeltaById.keys()), [impactedDeltaById])
+  const linkedPullRequests = useMemo(() => {
+    if (!selectedComponentId) {
+      return []
+    }
+    return (linksQuery.data?.pullRequests ?? [])
+      .filter((pullRequest) => pullRequest.impactedComponentIds.includes(selectedComponentId))
+      .map((pullRequest) => ({ number: pullRequest.number, title: pullRequest.title }))
+  }, [linksQuery.data, selectedComponentId])
 
   useEffect(() => {
     if (!layoutQuery.data) {
@@ -204,8 +247,16 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
       return
     }
     const selected = useArchitectureCanvasStore.getState().selectedComponentId
-    setNodes(buildFlowNodes(layoutQuery.data, nodeDataById, selected))
-  }, [layoutQuery.data, nodeDataById])
+    setNodes(
+      buildFlowNodes(
+        layoutQuery.data,
+        nodeDataById,
+        selected,
+        impactedDeltaById,
+        overlayImpact !== null,
+      ),
+    )
+  }, [layoutQuery.data, nodeDataById, impactedDeltaById, overlayImpact])
 
   useEffect(() => {
     setNodes((current) =>
@@ -229,26 +280,31 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
       return []
     }
     const isDataFlow = diagramMode === 'dataflow'
-    const stroke = isDataFlow ? '#2B8B84' : isDark ? '#2A425E' : '#94A3B8'
-    return layoutQuery.data.edges.map((edge) => ({
-      id: edge.id,
-      type: 'architecture',
-      source: edge.sourceComponentId,
-      target: edge.targetComponentId,
-      data: { points: edge.points, variant: diagramMode },
-      style: {
-        stroke,
-        strokeWidth: isDataFlow ? 2.2 : 1.75,
-        ...(isDataFlow ? { strokeDasharray: '6 5' } : {}),
-      },
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color: stroke,
-        width: 14,
-        height: 14,
-      },
-    }))
-  }, [layoutQuery.data, diagramMode, isDark])
+    const baseStroke = isDataFlow ? '#2B8B84' : isDark ? '#2A425E' : '#94A3B8'
+    const impactedEdgeIds = computeImpactedEdgeIds(layoutQuery.data.edges, impactedComponentIds)
+    return layoutQuery.data.edges.map((edge) => {
+      const impacted = overlayImpact !== null && impactedEdgeIds.has(edge.id)
+      const stroke = impacted ? (isDark ? '#F59E0B' : '#D97706') : baseStroke
+      return {
+        id: edge.id,
+        type: 'architecture',
+        source: edge.sourceComponentId,
+        target: edge.targetComponentId,
+        data: { points: edge.points, variant: diagramMode, impacted },
+        style: {
+          stroke,
+          strokeWidth: impacted ? 2.75 : isDataFlow ? 2.2 : 1.75,
+          ...(impacted || isDataFlow ? { strokeDasharray: '6 5' } : {}),
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color: stroke,
+          width: 14,
+          height: 14,
+        },
+      }
+    })
+  }, [impactedComponentIds, layoutQuery.data, diagramMode, isDark, overlayImpact])
 
   if (specQuery.isPending) {
     return (
@@ -414,6 +470,15 @@ function ArchitectureCanvasContent({ workspaceId }: { workspaceId: string }) {
           component={selectedComponent}
           binding={selectedBinding}
           invariants={selectedInvariants}
+          activePullRequest={
+            overlayPrNumber !== null && overlayImpact
+              ? { number: overlayPrNumber, impact: overlayImpact }
+              : null
+          }
+          linkedPullRequests={linkedPullRequests}
+          linkedPullRequestsLoading={linksEnabled && linksQuery.isPending}
+          linkedPullRequestsError={linksQuery.isError}
+          onSelectPullRequest={setOverlayPrNumber}
           onClose={closeInspector}
         />
       )}

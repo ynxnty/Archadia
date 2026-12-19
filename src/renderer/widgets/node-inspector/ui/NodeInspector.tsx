@@ -1,13 +1,34 @@
-import type { AelComponent, AelImplBinding, AelInvariant } from '@shared-contracts/domain'
+import type {
+  AelComponent,
+  AelImplBinding,
+  AelInvariant,
+  PullRequestImpactResult,
+} from '@shared-contracts/domain'
 import { ShieldCheck, X } from 'lucide-react'
 import { type ArchNodeCardData, buildArchNodeCardData } from '@/entities/arch-node'
+import { UnmappedFilesGroup } from '@/entities/pull-request'
 import { useUIEnv } from '@/shared/config'
 import { CompIcon } from '@/shared/ui'
+
+export interface InspectorLinkedPullRequest {
+  number: number
+  title: string
+}
+
+export interface InspectorActivePullRequest {
+  number: number
+  impact: PullRequestImpactResult
+}
 
 export interface NodeInspectorProps {
   component: AelComponent
   binding: AelImplBinding | undefined
   invariants: AelInvariant[]
+  activePullRequest?: InspectorActivePullRequest | null | undefined
+  linkedPullRequests?: readonly InspectorLinkedPullRequest[] | undefined
+  linkedPullRequestsLoading?: boolean | undefined
+  linkedPullRequestsError?: boolean | undefined
+  onSelectPullRequest?: ((number: number) => void) | undefined
   onClose: () => void
 }
 
@@ -18,11 +39,27 @@ function inspectorPresentation(
   return buildArchNodeCardData(component, binding)
 }
 
-export function NodeInspector({ component, binding, invariants, onClose }: NodeInspectorProps) {
+export function NodeInspector({
+  component,
+  binding,
+  invariants,
+  activePullRequest = null,
+  linkedPullRequests = [],
+  linkedPullRequestsLoading = false,
+  linkedPullRequestsError = false,
+  onSelectPullRequest,
+  onClose,
+}: NodeInspectorProps) {
   const { isDark, motionEnabled } = useUIEnv()
   const presentation = inspectorPresentation(component, binding)
   const description = component.description ?? component.statement
   const owns = binding?.owns ?? []
+  const activeImpact = activePullRequest
+    ? activePullRequest.impact.impactedComponents.find(
+        (impacted) => impacted.componentId === component.id,
+      )
+    : undefined
+  const activeUnmappedFiles = activePullRequest?.impact.unmappedFiles ?? []
 
   return (
     <aside
@@ -137,13 +174,95 @@ export function NodeInspector({ component, binding, invariants, onClose }: NodeI
           )}
         </section>
 
+        {activePullRequest && activeImpact && (
+          <section data-testid="component-inspector-active-pr">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-amber-500 mb-1.5">
+              PR #{activePullRequest.number} Touched Files
+            </div>
+            <div className="space-y-1">
+              {activeImpact.files.map((file) => (
+                <div
+                  key={`${file.filename}:${file.previousFilename ?? ''}`}
+                  data-testid={`component-inspector-pr-file-${file.filename}`}
+                  className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[10px] tabular-nums ${
+                    isDark
+                      ? 'bg-amber-500/[0.08] border-amber-500/[0.16] text-slate-200'
+                      : 'bg-amber-50/80 border-amber-200/80 text-slate-800'
+                  }`}
+                >
+                  <span className="truncate" title={file.filename}>
+                    {file.filename}
+                  </span>
+                  <span
+                    className={`shrink-0 font-semibold ${
+                      isDark ? 'text-amber-300' : 'text-amber-800'
+                    }`}
+                  >
+                    +{file.additions} -{file.deletions}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activePullRequest && activeUnmappedFiles.length > 0 && (
+          <section data-testid="component-inspector-unmapped">
+            <UnmappedFilesGroup files={activeUnmappedFiles} variant="inspector" />
+          </section>
+        )}
+
         <section data-testid="component-inspector-related-prs">
           <div className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5">
             Linked PRs
           </div>
-          <p className="text-[10.5px] text-slate-400">
-            Related Pull Requests will appear here once PR linking is connected.
-          </p>
+          {linkedPullRequestsLoading && (
+            <p className="text-[10.5px] text-slate-400">Loading linked pull requests…</p>
+          )}
+          {linkedPullRequestsError && (
+            <p role="status" className="text-[10.5px] text-amber-500">
+              Could not load linked pull requests.
+            </p>
+          )}
+          {!linkedPullRequestsLoading &&
+            !linkedPullRequestsError &&
+            linkedPullRequests.length === 0 && (
+              <p className="text-[10.5px] text-slate-400">
+                No Pull Requests impact this Component.
+              </p>
+            )}
+          {linkedPullRequests.length > 0 && (
+            <div className="space-y-1.5">
+              {linkedPullRequests.map((pullRequest) => (
+                <button
+                  key={pullRequest.number}
+                  type="button"
+                  data-testid={`component-inspector-linked-pr-${pullRequest.number}`}
+                  onClick={() => onSelectPullRequest?.(pullRequest.number)}
+                  className={`w-full text-left p-2 rounded-xl border cursor-pointer ${
+                    motionEnabled ? 'transition-colors' : ''
+                  } ${
+                    isDark
+                      ? 'bg-amber-500/[0.08] hover:bg-amber-500/14 border-amber-500/[0.16]'
+                      : 'bg-amber-50/60 hover:bg-amber-50 border-amber-200/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10.5px] tabular-nums">
+                    <span className={`font-bold ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
+                      PR #{pullRequest.number}
+                    </span>
+                  </div>
+                  <div
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-200' : 'text-slate-800'
+                    }`}
+                  >
+                    {pullRequest.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         <section data-testid="component-inspector-related-adrs">

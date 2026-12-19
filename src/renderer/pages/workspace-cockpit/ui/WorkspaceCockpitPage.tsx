@@ -41,6 +41,10 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
     ...orpc.ael.status.queryOptions({ input: { id: workspaceId } }),
     enabled: workspace !== undefined,
   })
+  const githubItemsQuery = useQuery({
+    ...orpc.github.list.queryOptions({ input: { id: workspaceId } }),
+    enabled: workspace !== undefined,
+  })
   const authStatus = authStatusQuery.data
   const { connected: watcherConnected } = useWorkspaceWatch(workspaceId)
 
@@ -72,6 +76,7 @@ export function WorkspaceCockpitPage({ workspaceId }: WorkspaceCockpitPageProps)
         watcherConnected={watcherConnected}
         adrDirectory={adrDirectoryQuery.data?.directory ?? null}
         aelStatus={aelStatusQuery.data}
+        pullRequests={githubItemsQuery.data?.pullRequests ?? []}
         mode={mode}
         onModeChange={setMode}
         onGoHome={() => {

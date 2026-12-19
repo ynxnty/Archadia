@@ -1,6 +1,7 @@
-import type { Workspace } from '@shared-contracts/domain'
+import type { GithubPullRequest, Workspace } from '@shared-contracts/domain'
 import { ArrowLeft, FolderGit2, GitBranch, Settings } from 'lucide-react'
 import { AelStatusPill, type AelStatusSummary, getWorkspaceDisplayName } from '@/entities/workspace'
+import { PrImpactDropdown } from '@/features/pr-impact-overlay'
 import { type WorkbenchMode, WorkbenchModeSwitch } from '@/features/switch-workbench-mode'
 import { useUIEnv } from '@/shared/config'
 
@@ -11,6 +12,7 @@ export interface WorkspaceHeaderProps {
   watcherConnected?: boolean | undefined
   adrDirectory?: string | null | undefined
   aelStatus?: AelStatusSummary | undefined
+  pullRequests?: readonly GithubPullRequest[] | undefined
   mode: WorkbenchMode
   onModeChange: (mode: WorkbenchMode) => void
   onGoHome: () => void
@@ -24,6 +26,7 @@ export function WorkspaceHeader({
   watcherConnected = false,
   adrDirectory = null,
   aelStatus,
+  pullRequests = [],
   mode,
   onModeChange,
   onGoHome,
@@ -116,6 +119,7 @@ export function WorkspaceHeader({
       </div>
 
       <div className="flex items-center justify-end gap-1.5 shrink-0">
+        <PrImpactDropdown key={workspace.id} pullRequests={pullRequests} />
         {onOpenAdrSettings && (
           <button
             type="button"

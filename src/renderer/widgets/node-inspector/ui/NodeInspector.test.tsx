@@ -69,6 +69,70 @@ describe('NodeInspector', () => {
     )
   })
 
+  it('shows touched files, unmapped files, and linked PRs for the component', () => {
+    const onSelectPullRequest = vi.fn()
+    render(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>
+        <NodeInspector
+          component={component}
+          binding={binding}
+          invariants={invariants}
+          activePullRequest={{
+            number: 2,
+            impact: {
+              workspaceId: 'ws-1',
+              pullNumber: 2,
+              exceedsFileLimit: false,
+              impactedComponents: [
+                {
+                  componentId: 'renderer_fsd',
+                  fileCount: 1,
+                  additions: 15,
+                  deletions: 3,
+                  files: [
+                    {
+                      filename: 'src/renderer/app/index.tsx',
+                      previousFilename: null,
+                      status: 'modified',
+                      additions: 15,
+                      deletions: 3,
+                    },
+                  ],
+                },
+              ],
+              unmappedFiles: [
+                {
+                  filename: 'README.md',
+                  previousFilename: null,
+                  status: 'modified',
+                  additions: 2,
+                  deletions: 1,
+                },
+              ],
+            },
+          }}
+          linkedPullRequests={[{ number: 2, title: 'Render architecture nodes' }]}
+          onSelectPullRequest={onSelectPullRequest}
+          onClose={() => undefined}
+        />
+      </UIEnvProvider>,
+    )
+
+    expect(screen.getByTestId('component-inspector-active-pr').textContent).toContain(
+      'PR #2 Touched Files',
+    )
+    const touchedFile = screen.getByTestId('component-inspector-pr-file-src/renderer/app/index.tsx')
+    expect(touchedFile.textContent).toContain('src/renderer/app/index.tsx')
+    expect(touchedFile.textContent).toContain('+15 -3')
+    expect(screen.getByTestId('component-inspector-unmapped').textContent).toContain('README.md')
+
+    const linkedPr = screen.getByTestId('component-inspector-linked-pr-2')
+    expect(linkedPr.textContent).toContain('PR #2')
+    expect(linkedPr.textContent).toContain('Render architecture nodes')
+    fireEvent.click(linkedPr)
+    expect(onSelectPullRequest).toHaveBeenCalledWith(2)
+  })
+
   it('closes via the close button', () => {
     const onClose = vi.fn()
     render(

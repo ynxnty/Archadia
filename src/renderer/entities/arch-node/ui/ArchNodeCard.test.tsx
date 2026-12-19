@@ -44,4 +44,28 @@ describe('ArchNodeCard', () => {
     )
     expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true')
   })
+
+  it('highlights impacted components with diff deltas and respects motion settings', () => {
+    render(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>
+        <ArchNodeCard node={node} impacted impactDelta={{ additions: 15, deletions: 3 }} />
+      </UIEnvProvider>,
+    )
+
+    const card = screen.getByTestId('arch-node-renderer_fsd')
+    expect(card.getAttribute('data-impacted')).toBe('true')
+    expect(screen.getByTestId('arch-node-impact-delta-renderer_fsd').textContent).toContain(
+      '+15 -3',
+    )
+    expect(screen.getByTestId('arch-node-impact-halo-renderer_fsd')).toBeTruthy()
+
+    cleanup()
+    render(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: false }}>
+        <ArchNodeCard node={node} impacted impactDelta={{ additions: 15, deletions: 3 }} />
+      </UIEnvProvider>,
+    )
+    expect(screen.getByTestId('arch-node-renderer_fsd').getAttribute('data-impacted')).toBe('true')
+    expect(screen.queryByTestId('arch-node-impact-halo-renderer_fsd')).toBeNull()
+  })
 })

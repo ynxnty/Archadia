@@ -1,1 +1,6 @@
-export { NodeInspector, type NodeInspectorProps } from './ui/NodeInspector'
+export {
+  type InspectorActivePullRequest,
+  type InspectorLinkedPullRequest,
+  NodeInspector,
+  type NodeInspectorProps,
+} from './ui/NodeInspector'
