@@ -24,7 +24,10 @@ import {
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
 import { NodeInspector } from '@/widgets/node-inspector'
-import { useArchitectureCanvasStore } from '../model/architecture-canvas-store'
+import {
+  type CanvasViewportScope,
+  useArchitectureCanvasStore,
+} from '../model/architecture-canvas-store'
 import { ArchitectureEdge, type ArchitectureFlowEdge } from './ArchitectureEdge'
 import { type ArchitectureFlowNode, ArchitectureNode } from './ArchitectureNode'
 import { CanvasStatePanel } from './CanvasStatePanel'
@@ -133,9 +136,17 @@ function CanvasControls({ onResetPositions }: { onResetPositions: () => Promise<
 function ArchitectureCanvasContent({
   workspaceId,
   onOpenAdr,
+  viewportScope,
+  onSelectComponent,
+  showInspector,
+  onOpenInIde,
 }: {
   workspaceId: string
   onOpenAdr?: ((adrId: string) => void) | undefined
+  viewportScope: CanvasViewportScope
+  onSelectComponent?: ((componentId: string) => void) | undefined
+  showInspector: boolean
+  onOpenInIde?: ((componentId: string) => void) | undefined
 }) {
   const { isDark, motionEnabled } = useUIEnv()
   const queryClient = useQueryClient()
@@ -155,8 +166,12 @@ function ArchitectureCanvasContent({
   const selectComponent = useArchitectureCanvasStore((state) => state.selectComponent)
   const clearSelection = useArchitectureCanvasStore((state) => state.clearSelection)
   const closeInspector = useArchitectureCanvasStore((state) => state.closeInspector)
-  const viewport = useArchitectureCanvasStore((state) => state.viewport)
-  const setViewport = useArchitectureCanvasStore((state) => state.setViewport)
+  const viewport = useArchitectureCanvasStore((state) =>
+    viewportScope === 'ide' ? state.ideViewport : state.viewport,
+  )
+  const setViewport = useArchitectureCanvasStore((state) =>
+    viewportScope === 'ide' ? state.setIdeViewport : state.setViewport,
+  )
   const overlayPrNumber = usePrImpactOverlayStore((state) => state.overlayPrNumber)
   const setOverlayPrNumber = usePrImpactOverlayStore((state) => state.setOverlayPrNumber)
   const authStatusQuery = useQuery(orpc.auth.status.queryOptions())
@@ -488,8 +503,18 @@ function ArchitectureCanvasContent({
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodesChange={handleNodesChange}
-        onNodeClick={(_event, node) => selectComponent(node.id)}
-        onPaneClick={clearSelection}
+        onNodeClick={(_event, node) => {
+          if (onSelectComponent) {
+            onSelectComponent(node.id)
+            return
+          }
+          selectComponent(node.id)
+        }}
+        onPaneClick={() => {
+          if (!onSelectComponent) {
+            clearSelection()
+          }
+        }}
         onNodeDragStop={(_event, node) => {
           setPositionMutation.mutate({
             componentId: node.id,
@@ -511,7 +536,7 @@ function ArchitectureCanvasContent({
       >
         <CanvasControls onResetPositions={() => resetPositionsMutation.mutateAsync()} />
       </ReactFlow>
-      {inspectorOpen && selectedComponent && (
+      {showInspector && inspectorOpen && selectedComponent && (
         <NodeInspector
           component={selectedComponent}
           binding={selectedBinding}
@@ -529,6 +554,7 @@ function ArchitectureCanvasContent({
           linkedAdrsLoading={adrLinksEnabled && componentAdrsQuery.isPending}
           linkedAdrsError={componentAdrsQuery.isError}
           onOpenAdr={onOpenAdr}
+          onOpenInIde={onOpenInIde}
           onClose={closeInspector}
         />
       )}
@@ -539,13 +565,31 @@ function ArchitectureCanvasContent({
 export interface ArchitectureCanvasProps {
   workspaceId: string
   onOpenAdr?: ((adrId: string) => void) | undefined
+  viewportScope?: CanvasViewportScope
+  onSelectComponent?: ((componentId: string) => void) | undefined
+  showInspector?: boolean
+  onOpenInIde?: ((componentId: string) => void) | undefined
 }
 
-export function ArchitectureCanvas({ workspaceId, onOpenAdr }: ArchitectureCanvasProps) {
+export function ArchitectureCanvas({
+  workspaceId,
+  onOpenAdr,
+  viewportScope = 'spatial',
+  onSelectComponent,
+  showInspector = true,
+  onOpenInIde,
+}: ArchitectureCanvasProps) {
   return (
-    <div className="relative flex-1 min-h-0">
+    <div className="relative flex-1 min-h-0" data-testid={`architecture-canvas-${viewportScope}`}>
       <ReactFlowProvider>
-        <ArchitectureCanvasContent workspaceId={workspaceId} onOpenAdr={onOpenAdr} />
+        <ArchitectureCanvasContent
+          workspaceId={workspaceId}
+          onOpenAdr={onOpenAdr}
+          viewportScope={viewportScope}
+          onSelectComponent={onSelectComponent}
+          showInspector={showInspector}
+          onOpenInIde={onOpenInIde}
+        />
       </ReactFlowProvider>
     </div>
   )
