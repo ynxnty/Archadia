@@ -26,6 +26,7 @@ export interface ArchNodeCardProps {
   visualState?: ArchNodeVisualState
   impacted?: boolean
   impactDelta?: ArchNodeImpactDelta | undefined
+  draggable?: boolean
 }
 
 export function ArchNodeCard({
@@ -33,6 +34,7 @@ export function ArchNodeCard({
   visualState = 'default',
   impacted = false,
   impactDelta,
+  draggable = false,
 }: ArchNodeCardProps) {
   const { isDark, motionEnabled } = useUIEnv()
   const isSelected = visualState === 'selected'
@@ -67,9 +69,10 @@ export function ArchNodeCard({
       <button
         type="button"
         aria-pressed={isSelected}
+        data-draggable={draggable ? 'true' : 'false'}
         className={`relative w-full h-full flex flex-col justify-between text-left p-4 rounded-2xl backdrop-blur-md ${
           motionEnabled ? 'transition-colors duration-300' : ''
-        } cursor-grab active:cursor-grabbing ${cardStyle}`}
+        } ${draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${cardStyle}`}
       >
         <div className="absolute -top-2.5 right-3 flex items-center gap-1">
           {impacted && impactDelta ? (

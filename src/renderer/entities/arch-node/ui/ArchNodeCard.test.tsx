@@ -45,6 +45,29 @@ describe('ArchNodeCard', () => {
     expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('only shows the grab cursor when node dragging is enabled', () => {
+    const { rerender } = render(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>
+        <ArchNodeCard node={node} />
+      </UIEnvProvider>,
+    )
+
+    const button = screen.getByRole('button')
+    expect(button.getAttribute('data-draggable')).toBe('false')
+    expect(button.className).toContain('cursor-pointer')
+    expect(button.className).not.toContain('cursor-grab')
+
+    rerender(
+      <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>
+        <ArchNodeCard node={node} draggable />
+      </UIEnvProvider>,
+    )
+    expect(button.getAttribute('data-draggable')).toBe('true')
+    expect(button.className).toContain('cursor-grab')
+    expect(button.className).toContain('active:cursor-grabbing')
+    expect(button.className).not.toContain('cursor-pointer')
+  })
+
   it('highlights impacted components with diff deltas and respects motion settings', () => {
     render(
       <UIEnvProvider initialSettings={{ theme: 'dark', motionEnabled: true }}>

@@ -33,9 +33,11 @@ import {
   type CanvasViewportScope,
   useArchitectureCanvasStore,
 } from '../model/architecture-canvas-store'
+import { useNodeDragMode } from '../model/use-node-drag-mode'
 import { ArchitectureEdge, type ArchitectureFlowEdge } from './ArchitectureEdge'
 import { type ArchitectureGroupFlowNode, ArchitectureGroupNode } from './ArchitectureGroupNode'
 import { type ArchitectureFlowNode, ArchitectureNode } from './ArchitectureNode'
+import { ArchitectureNodeDragModeContext } from './architecture-node-drag-mode-context'
 import { CanvasStatePanel } from './CanvasStatePanel'
 
 const NODE_TYPES = {
@@ -175,12 +177,15 @@ export function buildFlowNodes(
     const position = parent
       ? { x: node.x - parent.x, y: node.y - parent.y }
       : { x: node.x, y: node.y }
+    const isGroup = parentIds.has(node.componentId)
     return {
       id: node.componentId,
-      type: parentIds.has(node.componentId) ? 'architecture-group' : 'architecture',
+      type: isGroup ? 'architecture-group' : 'architecture',
       position,
       ...(node.parentId ? { parentId: node.parentId } : {}),
-      style: { width: node.width, height: node.height },
+      style: isGroup
+        ? { width: node.width, height: node.height, pointerEvents: 'none' }
+        : { width: node.width, height: node.height },
       data: {
         archNode,
         selected: node.componentId === selectedComponentId,
@@ -271,6 +276,7 @@ function ArchitectureCanvasContent({
 }) {
   const { isDark, motionEnabled } = useUIEnv()
   const queryClient = useQueryClient()
+  const nodeDragEnabled = useNodeDragMode()
   const diagramMode = useArchitectureCanvasStore((state) => state.diagramMode)
   const setDiagramMode = useArchitectureCanvasStore((state) => state.setDiagramMode)
   const layoutInput = useMemo(
@@ -630,47 +636,50 @@ function ArchitectureCanvasContent({
 
   return (
     <div className="relative h-full w-full">
-      <ReactFlow<ArchitectureCanvasFlowNode, ArchitectureFlowEdge>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
-        onNodesChange={handleNodesChange}
-        onNodeClick={(_event, node) => {
-          if (onSelectComponent) {
-            onSelectComponent(node.id)
-            return
-          }
-          selectComponent(node.id)
-        }}
-        onPaneClick={() => {
-          if (!onSelectComponent) {
-            clearSelection()
-          }
-        }}
-        onNodeDragStop={(_event, node) => {
-          const currentNodes = reactFlow.getNodes() as ArchitectureCanvasFlowNode[]
-          const position = absoluteNodePosition(node, currentNodes)
-          setPositionMutation.mutate({
-            componentId: node.id,
-            x: Math.round(position.x),
-            y: Math.round(position.y),
-          })
-        }}
-        onMoveEnd={(_event, nextViewport) => setViewport(nextViewport)}
-        {...(viewport ? { defaultViewport: viewport } : {})}
-        fitView={viewport === null}
-        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-        minZoom={0.25}
-        maxZoom={2.2}
-        nodesConnectable={false}
-        elementsSelectable={false}
-        proOptions={{ hideAttribution: true }}
-        className={isDark ? 'archadia-flow-dark' : 'archadia-flow-light'}
-        style={{ background: 'transparent' }}
-      >
-        <CanvasControls onResetPositions={() => resetPositionsMutation.mutateAsync()} />
-      </ReactFlow>
+      <ArchitectureNodeDragModeContext.Provider value={nodeDragEnabled}>
+        <ReactFlow<ArchitectureCanvasFlowNode, ArchitectureFlowEdge>
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
+          onNodesChange={handleNodesChange}
+          nodesDraggable={nodeDragEnabled}
+          onNodeClick={(_event, node) => {
+            if (onSelectComponent) {
+              onSelectComponent(node.id)
+              return
+            }
+            selectComponent(node.id)
+          }}
+          onPaneClick={() => {
+            if (!onSelectComponent) {
+              clearSelection()
+            }
+          }}
+          onNodeDragStop={(_event, node) => {
+            const currentNodes = reactFlow.getNodes() as ArchitectureCanvasFlowNode[]
+            const position = absoluteNodePosition(node, currentNodes)
+            setPositionMutation.mutate({
+              componentId: node.id,
+              x: Math.round(position.x),
+              y: Math.round(position.y),
+            })
+          }}
+          onMoveEnd={(_event, nextViewport) => setViewport(nextViewport)}
+          {...(viewport ? { defaultViewport: viewport } : {})}
+          fitView={viewport === null}
+          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          minZoom={0.25}
+          maxZoom={2.2}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          proOptions={{ hideAttribution: true }}
+          className={isDark ? 'archadia-flow-dark' : 'archadia-flow-light'}
+          style={{ background: 'transparent' }}
+        >
+          <CanvasControls onResetPositions={() => resetPositionsMutation.mutateAsync()} />
+        </ReactFlow>
+      </ArchitectureNodeDragModeContext.Provider>
       {showInspector && inspectorOpen && selectedComponent && (
         <NodeInspector
           component={selectedComponent}

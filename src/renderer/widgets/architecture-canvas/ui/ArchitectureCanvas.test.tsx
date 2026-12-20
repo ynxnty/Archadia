@@ -34,7 +34,7 @@ describe('buildFlowNodes', () => {
     expect(byId.get('main_process')).toMatchObject({
       type: 'architecture-group',
       position: { x: 300, y: 80 },
-      style: { width: 552, height: 188 },
+      style: { width: 552, height: 188, pointerEvents: 'none' },
     })
     expect(byId.get('main_process')?.parentId).toBeUndefined()
 
@@ -44,6 +44,7 @@ describe('buildFlowNodes', () => {
       position: { x: 16, y: 48 },
       style: { width: 250, height: 124 },
     })
+    expect(byId.get('child_a')?.style).not.toHaveProperty('pointerEvents')
     expect(byId.get('child_b')).toMatchObject({
       type: 'architecture',
       parentId: 'main_process',
