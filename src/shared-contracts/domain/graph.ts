@@ -2,7 +2,7 @@ export const GRAPH_LAYOUT_MODES = ['architecture', 'dataflow'] as const
 
 export type GraphLayoutMode = (typeof GRAPH_LAYOUT_MODES)[number]
 
-export const GRAPH_LAYOUT_ENGINE = 'elkjs@0.12.2'
+export const GRAPH_LAYOUT_ENGINE = 'elkjs@0.12.2/architecture-v2'
 export const GRAPH_LAYOUT_NODE_WIDTH = 250
 export const GRAPH_LAYOUT_NODE_HEIGHT = 124
 
