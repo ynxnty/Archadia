@@ -14,9 +14,16 @@ export const GRAPH_LAYOUT_OPTIONS = {
   'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  'elk.spacing.nodeNode': '40',
+  'elk.spacing.edgeNode': '24',
+  'elk.spacing.edgeEdge': '16',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '80',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '24',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
 } as const
 
-const PARENT_PADDING = '[top=16,left=16,bottom=16,right=16]'
+const PARENT_PADDING = '[top=48,left=16,bottom=16,right=16]'
 
 interface PreparedComponent {
   id: string
@@ -171,6 +178,35 @@ function addPoint(point: GraphLayoutPoint, offset: GraphLayoutPoint): GraphLayou
   return { x: point.x + offset.x, y: point.y + offset.y }
 }
 
+const ORTHOGONAL_SNAP_TOLERANCE = 1
+
+function orthogonalizePoints(points: GraphLayoutPoint[]): GraphLayoutPoint[] {
+  const result = points.map((point) => ({ ...point }))
+  for (let index = 0; index < result.length - 1; index += 1) {
+    const current = result[index]
+    const next = result[index + 1]
+    if (!current || !next) {
+      continue
+    }
+    const dx = next.x - current.x
+    const dy = next.y - current.y
+    if (dx === 0 || dy === 0) {
+      continue
+    }
+    const absDx = Math.abs(dx)
+    const absDy = Math.abs(dy)
+    if (Math.min(absDx, absDy) > ORTHOGONAL_SNAP_TOLERANCE) {
+      continue
+    }
+    if (absDx >= absDy) {
+      next.y = current.y
+    } else {
+      next.x = current.x
+    }
+  }
+  return result
+}
+
 function edgePoints(
   edge: ElkExtendedEdge,
   containerOffset: GraphLayoutPoint,
@@ -189,7 +225,7 @@ function edgePoints(
     }
   }
   if (points.length >= 2) {
-    return points
+    return orthogonalizePoints(points)
   }
   if (fallback.source && fallback.target) {
     return [

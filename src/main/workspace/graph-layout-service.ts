@@ -5,6 +5,8 @@ import {
   type GraphLayoutComputation,
   type GraphLayoutComputationInput,
   type GraphLayoutMode,
+  type GraphLayoutNode,
+  type GraphLayoutPoint,
   type GraphLayoutResult,
 } from '@shared-contracts/domain'
 import type { GraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
@@ -140,6 +142,56 @@ export function layoutInputHash(input: GraphLayoutComputationInput, mode: GraphL
   return createHash('sha256').update(canonical).digest('hex')
 }
 
+function fallbackEdgePoints(source: GraphLayoutNode, target: GraphLayoutNode): GraphLayoutPoint[] {
+  const sourceCenterY = source.y + source.height / 2
+  const targetCenterY = target.y + target.height / 2
+  const targetIsRight = target.x + target.width / 2 >= source.x + source.width / 2
+  const start = targetIsRight
+    ? { x: source.x + source.width, y: sourceCenterY }
+    : { x: source.x, y: sourceCenterY }
+  const end = targetIsRight
+    ? { x: target.x, y: targetCenterY }
+    : { x: target.x + target.width, y: targetCenterY }
+  if (Math.abs(start.y - end.y) < 0.001) {
+    return [start, end]
+  }
+  const midX = (start.x + end.x) / 2
+  const points: GraphLayoutPoint[] = [start]
+  const pushPoint = (point: GraphLayoutPoint) => {
+    const last = points[points.length - 1]
+    if (!last || last.x !== point.x || last.y !== point.y) {
+      points.push(point)
+    }
+  }
+  pushPoint({ x: midX, y: start.y })
+  pushPoint({ x: midX, y: end.y })
+  pushPoint(end)
+  return points
+}
+
+function descendantsOf(nodes: readonly GraphLayoutNode[], componentId: string): Set<string> {
+  const childrenByParent = new Map<string, string[]>()
+  for (const node of nodes) {
+    if (!node.parentId) {
+      continue
+    }
+    const children = childrenByParent.get(node.parentId) ?? []
+    children.push(node.componentId)
+    childrenByParent.set(node.parentId, children)
+  }
+  const descendants = new Set<string>()
+  const stack = [...(childrenByParent.get(componentId) ?? [])]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    if (!current || descendants.has(current)) {
+      continue
+    }
+    descendants.add(current)
+    stack.push(...(childrenByParent.get(current) ?? []))
+  }
+  return descendants
+}
+
 export function applyNodePositions(
   computation: GraphLayoutComputation,
   positions: ReadonlyMap<string, { x: number; y: number }>,
@@ -147,13 +199,70 @@ export function applyNodePositions(
   if (positions.size === 0) {
     return computation
   }
-  return {
-    nodes: computation.nodes.map((node) => {
-      const position = positions.get(node.componentId)
-      return position ? { ...node, x: position.x, y: position.y } : node
-    }),
-    edges: computation.edges,
+
+  const nodesById = new Map(computation.nodes.map((node) => [node.componentId, node]))
+  const childrenByParent = new Map<string | null, GraphLayoutNode[]>()
+  for (const node of computation.nodes) {
+    const parentId = node.parentId && nodesById.has(node.parentId) ? node.parentId : null
+    const children = childrenByParent.get(parentId) ?? []
+    children.push(node)
+    childrenByParent.set(parentId, children)
   }
+
+  const deltas = new Map<string, GraphLayoutPoint>()
+  const effectiveById = new Map<string, GraphLayoutNode>()
+  const visited = new Set<string>()
+  const visit = (node: GraphLayoutNode): void => {
+    if (visited.has(node.componentId)) {
+      return
+    }
+    visited.add(node.componentId)
+    const parentDelta = node.parentId
+      ? (deltas.get(node.parentId) ?? { x: 0, y: 0 })
+      : { x: 0, y: 0 }
+    const shiftedX = node.x + parentDelta.x
+    const shiftedY = node.y + parentDelta.y
+    const saved = positions.get(node.componentId)
+    const effectiveX = saved ? saved.x : shiftedX
+    const effectiveY = saved ? saved.y : shiftedY
+    deltas.set(node.componentId, {
+      x: effectiveX - node.x,
+      y: effectiveY - node.y,
+    })
+    effectiveById.set(node.componentId, { ...node, x: effectiveX, y: effectiveY })
+    for (const child of childrenByParent.get(node.componentId) ?? []) {
+      visit(child)
+    }
+  }
+
+  for (const root of childrenByParent.get(null) ?? []) {
+    visit(root)
+  }
+  for (const node of computation.nodes) {
+    visit(node)
+  }
+
+  const movedIds = new Set<string>()
+  for (const [componentId, delta] of deltas) {
+    if (Math.abs(delta.x) > 0.001 || Math.abs(delta.y) > 0.001) {
+      movedIds.add(componentId)
+    }
+  }
+
+  const nodes = computation.nodes.map((node) => effectiveById.get(node.componentId) ?? node)
+  const edges = computation.edges.map((edge) => {
+    if (!movedIds.has(edge.sourceComponentId) && !movedIds.has(edge.targetComponentId)) {
+      return edge
+    }
+    const source = effectiveById.get(edge.sourceComponentId)
+    const target = effectiveById.get(edge.targetComponentId)
+    if (!source || !target || edge.sourceComponentId === edge.targetComponentId) {
+      return edge
+    }
+    return { ...edge, points: fallbackEdgePoints(source, target) }
+  })
+
+  return { nodes, edges }
 }
 
 export function createGraphLayoutService(
@@ -187,8 +296,33 @@ export function createGraphLayoutService(
   return {
     layout,
     setNodePosition: async ({ workspaceId, mode, componentId, x, y }) => {
-      await dependencies.getSpec(workspaceId)
-      dependencies.nodePositions.set(workspaceId, mode, componentId, x, y, now().toISOString())
+      const before = await layout(workspaceId, mode)
+      const previous = before.nodes.find((node) => node.componentId === componentId)
+      const deltaX = previous ? x - previous.x : 0
+      const deltaY = previous ? y - previous.y : 0
+      const updatedAt = now().toISOString()
+      if (Math.abs(deltaX) > 0.001 || Math.abs(deltaY) > 0.001) {
+        const saved = new Map(
+          dependencies.nodePositions
+            .list(workspaceId, mode)
+            .map((position) => [position.componentId, position]),
+        )
+        for (const descendantId of descendantsOf(before.nodes, componentId)) {
+          const position = saved.get(descendantId)
+          if (!position) {
+            continue
+          }
+          dependencies.nodePositions.set(
+            workspaceId,
+            mode,
+            descendantId,
+            position.x + deltaX,
+            position.y + deltaY,
+            updatedAt,
+          )
+        }
+      }
+      dependencies.nodePositions.set(workspaceId, mode, componentId, x, y, updatedAt)
       return layout(workspaceId, mode)
     },
     resetNodePositions: async (workspaceId, mode) => {

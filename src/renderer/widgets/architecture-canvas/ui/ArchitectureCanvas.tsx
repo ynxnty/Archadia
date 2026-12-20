@@ -1,5 +1,9 @@
 import '@xyflow/react/dist/style.css'
-import type { GraphLayoutResult } from '@shared-contracts/domain'
+import type {
+  GraphLayoutComputation,
+  GraphLayoutNode,
+  GraphLayoutPoint,
+} from '@shared-contracts/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   applyNodeChanges,
@@ -23,25 +27,137 @@ import {
 } from '@/features/pr-impact-overlay'
 import { orpc, rpcClient } from '@/shared/api'
 import { useUIEnv } from '@/shared/config'
+import { buildOrthogonalPath } from '@/shared/lib'
 import { NodeInspector } from '@/widgets/node-inspector'
 import {
   type CanvasViewportScope,
   useArchitectureCanvasStore,
 } from '../model/architecture-canvas-store'
 import { ArchitectureEdge, type ArchitectureFlowEdge } from './ArchitectureEdge'
+import { type ArchitectureGroupFlowNode, ArchitectureGroupNode } from './ArchitectureGroupNode'
 import { type ArchitectureFlowNode, ArchitectureNode } from './ArchitectureNode'
 import { CanvasStatePanel } from './CanvasStatePanel'
 
-const NODE_TYPES = { architecture: ArchitectureNode } satisfies NodeTypes
+const NODE_TYPES = {
+  architecture: ArchitectureNode,
+  'architecture-group': ArchitectureGroupNode,
+} satisfies NodeTypes
+
+type ArchitectureCanvasFlowNode = ArchitectureFlowNode | ArchitectureGroupFlowNode
+
+function absoluteNodePosition(
+  node: ArchitectureCanvasFlowNode,
+  nodes: readonly ArchitectureCanvasFlowNode[],
+): { x: number; y: number } {
+  const nodesById = new Map(nodes.map((candidate) => [candidate.id, candidate]))
+  let x = node.position.x
+  let y = node.position.y
+  let parentId = node.parentId
+  while (parentId) {
+    const parent = nodesById.get(parentId)
+    if (!parent) {
+      break
+    }
+    x += parent.position.x
+    y += parent.position.y
+    parentId = parent.parentId
+  }
+  return { x, y }
+}
+
+const BOUNDARY_EPSILON = 1
+
+function isPointOnRectBoundary(
+  rect: { x: number; y: number; width: number; height: number },
+  point: GraphLayoutPoint,
+): boolean {
+  const withinX =
+    point.x >= rect.x - BOUNDARY_EPSILON && point.x <= rect.x + rect.width + BOUNDARY_EPSILON
+  const withinY =
+    point.y >= rect.y - BOUNDARY_EPSILON && point.y <= rect.y + rect.height + BOUNDARY_EPSILON
+  const onVerticalEdge =
+    (Math.abs(point.x - rect.x) <= BOUNDARY_EPSILON ||
+      Math.abs(point.x - (rect.x + rect.width)) <= BOUNDARY_EPSILON) &&
+    withinY
+  const onHorizontalEdge =
+    (Math.abs(point.y - rect.y) <= BOUNDARY_EPSILON ||
+      Math.abs(point.y - (rect.y + rect.height)) <= BOUNDARY_EPSILON) &&
+    withinX
+  return withinX && withinY && (onVerticalEdge || onHorizontalEdge)
+}
+
+function currentAbsoluteNodes(
+  nodes: readonly ArchitectureCanvasFlowNode[],
+): Map<string, { x: number; y: number }> {
+  const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  const absolute = new Map<string, { x: number; y: number }>()
+  const resolve = (nodeId: string, seen = new Set<string>()): { x: number; y: number } => {
+    const cached = absolute.get(nodeId)
+    if (cached) {
+      return cached
+    }
+    const node = nodesById.get(nodeId)
+    if (!node || seen.has(nodeId)) {
+      return { x: 0, y: 0 }
+    }
+    seen.add(nodeId)
+    const parent = node.parentId ? resolve(node.parentId, seen) : { x: 0, y: 0 }
+    const position = { x: parent.x + node.position.x, y: parent.y + node.position.y }
+    absolute.set(nodeId, position)
+    return position
+  }
+  for (const node of nodes) {
+    resolve(node.id)
+  }
+  return absolute
+}
+
+function liveEdgePoints(
+  edgePoints: readonly GraphLayoutPoint[],
+  source: GraphLayoutNode,
+  target: GraphLayoutNode,
+  sourcePosition: { x: number; y: number },
+  targetPosition: { x: number; y: number },
+): GraphLayoutPoint[] {
+  const sourceRect = { ...source, ...sourcePosition }
+  const targetRect = { ...target, ...targetPosition }
+  const first = edgePoints[0]
+  const last = edgePoints[edgePoints.length - 1]
+  if (
+    first &&
+    last &&
+    edgePoints.length >= 2 &&
+    isPointOnRectBoundary(sourceRect, first) &&
+    isPointOnRectBoundary(targetRect, last)
+  ) {
+    return [...edgePoints]
+  }
+  const sourceCenterY = sourceRect.y + sourceRect.height / 2
+  const targetCenterY = targetRect.y + targetRect.height / 2
+  const targetIsRight = targetRect.x + targetRect.width / 2 >= sourceRect.x + sourceRect.width / 2
+  const start = targetIsRight
+    ? { x: sourceRect.x + sourceRect.width, y: sourceCenterY }
+    : { x: sourceRect.x, y: sourceCenterY }
+  const end = targetIsRight
+    ? { x: targetRect.x, y: targetCenterY }
+    : { x: targetRect.x + targetRect.width, y: targetCenterY }
+  return buildOrthogonalPath(start, end).points
+}
 const EDGE_TYPES = { architecture: ArchitectureEdge } satisfies EdgeTypes
 
-function buildFlowNodes(
-  layout: GraphLayoutResult,
+export function buildFlowNodes(
+  layout: GraphLayoutComputation,
   nodeDataById: ReadonlyMap<string, ArchNodeCardData>,
   selectedComponentId: string | null,
   impactedDeltaById: ReadonlyMap<string, ImpactedComponentDelta>,
   overlayActive: boolean,
-): ArchitectureFlowNode[] {
+): ArchitectureCanvasFlowNode[] {
+  const layoutNodeById = new Map(layout.nodes.map((node) => [node.componentId, node]))
+  const parentIds = new Set(
+    layout.nodes
+      .map((node) => node.parentId)
+      .filter((parentId): parentId is string => parentId !== null),
+  )
   return layout.nodes.map((node) => {
     const archNode = nodeDataById.get(node.componentId) ?? {
       id: node.componentId,
@@ -55,10 +171,15 @@ function buildFlowNodes(
       footerRight: '',
     }
     const impactDelta = overlayActive ? impactedDeltaById.get(node.componentId) : undefined
+    const parent = node.parentId ? layoutNodeById.get(node.parentId) : undefined
+    const position = parent
+      ? { x: node.x - parent.x, y: node.y - parent.y }
+      : { x: node.x, y: node.y }
     return {
       id: node.componentId,
-      type: 'architecture',
-      position: { x: node.x, y: node.y },
+      type: parentIds.has(node.componentId) ? 'architecture-group' : 'architecture',
+      position,
+      ...(node.parentId ? { parentId: node.parentId } : {}),
       style: { width: node.width, height: node.height },
       data: {
         archNode,
@@ -198,7 +319,7 @@ function ArchitectureCanvasContent({
     enabled: adrLinksEnabled,
   })
 
-  const [nodes, setNodes] = useState<ArchitectureFlowNode[]>([])
+  const [nodes, setNodes] = useState<ArchitectureCanvasFlowNode[]>([])
 
   const layoutQueryKey = orpc.graph.layout.queryOptions({ input: layoutInput }).queryKey
   const setPositionMutation = useMutation({
@@ -300,14 +421,16 @@ function ArchitectureCanvasContent({
 
   useEffect(() => {
     setNodes((current) =>
-      current.map((node) =>
-        node.data.selected === (node.id === selectedComponentId)
-          ? node
-          : {
-              ...node,
-              data: { ...node.data, selected: node.id === selectedComponentId },
-            },
-      ),
+      current.map((node) => {
+        const selected = node.id === selectedComponentId
+        if (node.data.selected === selected) {
+          return node
+        }
+        return {
+          ...node,
+          data: { ...node.data, selected },
+        } as ArchitectureCanvasFlowNode
+      }),
     )
   }, [selectedComponentId])
 
@@ -327,7 +450,7 @@ function ArchitectureCanvasContent({
     clearFocusRequest()
   }, [clearFocusRequest, focusRequest, motionEnabled, nodes, reactFlow])
 
-  const handleNodesChange = useCallback<OnNodesChange<ArchitectureFlowNode>>((changes) => {
+  const handleNodesChange = useCallback<OnNodesChange<ArchitectureCanvasFlowNode>>((changes) => {
     setNodes((current) => applyNodeChanges(changes, current))
   }, [])
 
@@ -338,15 +461,25 @@ function ArchitectureCanvasContent({
     const isDataFlow = diagramMode === 'dataflow'
     const baseStroke = isDataFlow ? '#2B8B84' : isDark ? '#2A425E' : '#94A3B8'
     const impactedEdgeIds = computeImpactedEdgeIds(layoutQuery.data.edges, impactedComponentIds)
+    const layoutNodeById = new Map(layoutQuery.data.nodes.map((node) => [node.componentId, node]))
+    const absoluteNodes = currentAbsoluteNodes(nodes)
     return layoutQuery.data.edges.map((edge) => {
       const impacted = overlayImpact !== null && impactedEdgeIds.has(edge.id)
       const stroke = impacted ? (isDark ? '#F59E0B' : '#D97706') : baseStroke
+      const sourceNode = layoutNodeById.get(edge.sourceComponentId)
+      const targetNode = layoutNodeById.get(edge.targetComponentId)
+      const sourcePosition = absoluteNodes.get(edge.sourceComponentId)
+      const targetPosition = absoluteNodes.get(edge.targetComponentId)
+      const points =
+        sourceNode && targetNode && sourcePosition && targetPosition
+          ? liveEdgePoints(edge.points, sourceNode, targetNode, sourcePosition, targetPosition)
+          : edge.points
       return {
         id: edge.id,
         type: 'architecture',
         source: edge.sourceComponentId,
         target: edge.targetComponentId,
-        data: { points: edge.points, variant: diagramMode, impacted },
+        data: { points, variant: diagramMode, impacted },
         style: {
           stroke,
           strokeWidth: impacted ? 2.75 : isDataFlow ? 2.2 : 1.75,
@@ -360,7 +493,7 @@ function ArchitectureCanvasContent({
         },
       }
     })
-  }, [impactedComponentIds, layoutQuery.data, diagramMode, isDark, overlayImpact])
+  }, [impactedComponentIds, layoutQuery.data, diagramMode, isDark, nodes, overlayImpact])
 
   if (specQuery.isPending) {
     return (
@@ -497,7 +630,7 @@ function ArchitectureCanvasContent({
 
   return (
     <div className="relative h-full w-full">
-      <ReactFlow<ArchitectureFlowNode, ArchitectureFlowEdge>
+      <ReactFlow<ArchitectureCanvasFlowNode, ArchitectureFlowEdge>
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
@@ -516,10 +649,12 @@ function ArchitectureCanvasContent({
           }
         }}
         onNodeDragStop={(_event, node) => {
+          const currentNodes = reactFlow.getNodes() as ArchitectureCanvasFlowNode[]
+          const position = absoluteNodePosition(node, currentNodes)
           setPositionMutation.mutate({
             componentId: node.id,
-            x: Math.round(node.position.x),
-            y: Math.round(node.position.y),
+            x: Math.round(position.x),
+            y: Math.round(position.y),
           })
         }}
         onMoveEnd={(_event, nextViewport) => setViewport(nextViewport)}

@@ -27,18 +27,7 @@ export function ArchitectureEdge({
   const path = useMemo(() => {
     const points = data?.points ?? []
     if (points.length >= 2) {
-      const first = points[0]
-      const last = points[points.length - 1]
-      if (
-        first &&
-        last &&
-        Math.abs(first.x - sourceX) < 1 &&
-        Math.abs(first.y - sourceY) < 1 &&
-        Math.abs(last.x - targetX) < 1 &&
-        Math.abs(last.y - targetY) < 1
-      ) {
-        return pointsToPath(points)
-      }
+      return pointsToPath(points)
     }
     return buildOrthogonalPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }).pathD
   }, [data?.points, sourceX, sourceY, targetX, targetY])

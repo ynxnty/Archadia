@@ -4,7 +4,12 @@ import { createInMemoryDatabase } from '../db/database'
 import { createGraphLayoutCacheRepository } from '../db/repositories/graph-layout-cache'
 import { createNodePositionRepository } from '../db/repositories/node-positions'
 import { createWorkspaceRepository } from '../db/repositories/workspaces'
-import { createGraphLayoutService, layoutInputHash, toLayoutInput } from './graph-layout-service'
+import {
+  applyNodePositions,
+  createGraphLayoutService,
+  layoutInputHash,
+  toLayoutInput,
+} from './graph-layout-service'
 
 const openDatabases: Array<{ close: () => void }> = []
 
@@ -153,6 +158,138 @@ describe('graph layout service and cache', () => {
     const forward = toLayoutInput(specView(['renderer_fsd', 'orpc_bridge']))
     const reversed = toLayoutInput(specView(['renderer_fsd', 'orpc_bridge'], true))
     expect(layoutInputHash(forward, 'architecture')).toBe(layoutInputHash(reversed, 'architecture'))
+  })
+
+  it('moves descendants with their parent and reroutes edges incident to moved nodes', () => {
+    const computation: GraphLayoutComputation = {
+      nodes: [
+        { componentId: 'external', x: 0, y: 100, width: 250, height: 124, parentId: null },
+        { componentId: 'other', x: 0, y: 400, width: 250, height: 124, parentId: null },
+        {
+          componentId: 'main_process',
+          x: 300,
+          y: 100,
+          width: 552,
+          height: 188,
+          parentId: null,
+        },
+        {
+          componentId: 'child_a',
+          x: 316,
+          y: 148,
+          width: 250,
+          height: 124,
+          parentId: 'main_process',
+        },
+      ],
+      edges: [
+        {
+          id: 'external->main_process',
+          sourceComponentId: 'external',
+          targetComponentId: 'main_process',
+          points: [
+            { x: 250, y: 162 },
+            { x: 300, y: 162 },
+          ],
+        },
+        {
+          id: 'main_process->child_a',
+          sourceComponentId: 'main_process',
+          targetComponentId: 'child_a',
+          points: [
+            { x: 300, y: 200 },
+            { x: 316, y: 200 },
+          ],
+        },
+        {
+          id: 'external->other',
+          sourceComponentId: 'external',
+          targetComponentId: 'other',
+          points: [
+            { x: 250, y: 462 },
+            { x: 0, y: 462 },
+          ],
+        },
+      ],
+    }
+
+    const moved = applyNodePositions(computation, new Map([['main_process', { x: 500, y: 250 }]]))
+    const byId = new Map(moved.nodes.map((node) => [node.componentId, node]))
+    const parent = byId.get('main_process')
+    const child = byId.get('child_a')
+    expect(parent).toMatchObject({ x: 500, y: 250 })
+    expect(child).toMatchObject({ x: 516, y: 298 })
+
+    const parentEdge = moved.edges.find((edge) => edge.id === 'external->main_process')
+    expect(parentEdge?.points).not.toEqual(computation.edges[0]?.points)
+    expect(parentEdge?.points.at(-1)).toMatchObject({ x: 500 })
+    expect(parentEdge?.points.at(-1)?.y).toBeGreaterThanOrEqual(250)
+    expect(parentEdge?.points.at(-1)?.y).toBeLessThanOrEqual(438)
+
+    const childEdge = moved.edges.find((edge) => edge.id === 'main_process->child_a')
+    expect(childEdge?.points[0]).toMatchObject({ x: 500 })
+    expect(childEdge?.points.at(-1)).toMatchObject({ x: 766 })
+    expect(childEdge?.points.at(-1)?.y).toBeGreaterThanOrEqual(298)
+    expect(childEdge?.points.at(-1)?.y).toBeLessThanOrEqual(422)
+    for (const points of [parentEdge?.points ?? [], childEdge?.points ?? []]) {
+      for (let index = 1; index < points.length; index += 1) {
+        const previous = points[index - 1]
+        const current = points[index]
+        expect(previous && current).toBeTruthy()
+        if (previous && current) {
+          expect(previous.x === current.x || previous.y === current.y).toBe(true)
+        }
+      }
+    }
+
+    expect(moved.edges.find((edge) => edge.id === 'external->other')).toEqual(computation.edges[2])
+  })
+
+  it('shifts saved descendant positions when a parent is moved', async () => {
+    const { service, setSpec } = setup()
+    const base = specView(['main_process', 'child_a'])
+    if (!base.snapshot) {
+      throw new Error('Expected a ready snapshot')
+    }
+    setSpec({
+      ...base,
+      snapshot: {
+        ...base.snapshot,
+        components: base.snapshot.components.map((component) => ({
+          ...component,
+          parent: component.id === 'child_a' ? 'main_process' : null,
+        })),
+      },
+    })
+
+    await service.setNodePosition({
+      workspaceId: 'workspace-1',
+      mode: 'architecture',
+      componentId: 'child_a',
+      x: 500,
+      y: 120,
+    })
+    const moved = await service.setNodePosition({
+      workspaceId: 'workspace-1',
+      mode: 'architecture',
+      componentId: 'main_process',
+      x: 100,
+      y: 50,
+    })
+
+    expect(moved.nodes.find((node) => node.componentId === 'main_process')).toMatchObject({
+      x: 100,
+      y: 50,
+    })
+    expect(moved.nodes.find((node) => node.componentId === 'child_a')).toMatchObject({
+      x: 600,
+      y: 170,
+    })
+    const reloaded = await service.layout('workspace-1', 'architecture')
+    expect(reloaded.nodes.find((node) => node.componentId === 'child_a')).toMatchObject({
+      x: 600,
+      y: 170,
+    })
   })
 
   it('returns an empty layout for a workspace without a ready spec without calling the worker', async () => {
