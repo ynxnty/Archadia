@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.2](https://github.com/ynxnty/Archadia/compare/v1.0.1...v1.0.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **canvas:** nest parent components and render ELK edge routes ([4e459a1](https://github.com/ynxnty/Archadia/commit/4e459a1106c51f62f93370f54506f3b7284217c5))
+* **canvas:** prevent accidental node drags and limit group hit areas ([020b1df](https://github.com/ynxnty/Archadia/commit/020b1dfc92e57f3ca45c37af052a817965f1403f))
+* **canvas:** 入れ子 Component の枠描画と ELK 経路のエッジ描画 ([bcd7bb7](https://github.com/ynxnty/Archadia/commit/bcd7bb753e0b913b691f979d7826f2b3c3c6f963))
+* **canvas:** 意図しないノードのドラッグを防ぎ、親ノードの掴める範囲を限定 ([945c1bd](https://github.com/ynxnty/Archadia/commit/945c1bd485beab6e229361648fc58f3b103bcd8a))
+
 ## [1.0.1](https://github.com/ynxnty/Archadia/compare/v1.0.0...v1.0.1) (2026-12-19)
 
 

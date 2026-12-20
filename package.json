@@ -1,6 +1,6 @@
 {
   "name": "archadia",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "A local-first desktop cockpit that connects your Issues, Pull Requests, ADRs, and architecture.",
   "author": "Archadia",
