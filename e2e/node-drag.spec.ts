@@ -47,12 +47,14 @@ test('persists a dragged node position across restarts, reroutes its edges, and 
     if (!box) {
       throw new Error('Node bounding box is unavailable')
     }
+    await window.keyboard.down('Alt')
     await window.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await window.mouse.down()
     await window.mouse.move(box.x + box.width / 2 + 140, box.y + box.height / 2 + 90, {
       steps: 8,
     })
     await window.mouse.up()
+    await window.keyboard.up('Alt')
 
     await expect
       .poll(() => node.evaluate((element) => (element as HTMLElement).style.transform))

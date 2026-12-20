@@ -1,13 +1,18 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react'
 import { useUIEnv } from '@/shared/config'
 import type { ArchitectureNodeData } from './ArchitectureNode'
+import { useArchitectureNodeDragMode } from './architecture-node-drag-mode-context'
 
 export type ArchitectureGroupFlowNode = Node<ArchitectureNodeData, 'architecture-group'>
 
 export function ArchitectureGroupNode({ data }: NodeProps<ArchitectureGroupFlowNode>) {
   const { isDark, motionEnabled } = useUIEnv()
+  const nodeDragEnabled = useArchitectureNodeDragMode()
   const isSelected = data.selected
   const impacted = data.impacted
+  const interactiveCursorClass = nodeDragEnabled
+    ? 'cursor-grab active:cursor-grabbing'
+    : 'cursor-pointer'
 
   const frameStyle = isDark
     ? impacted
@@ -28,7 +33,7 @@ export function ArchitectureGroupNode({ data }: NodeProps<ArchitectureGroupFlowN
       data-impacted={impacted ? 'true' : 'false'}
       className={`relative w-full h-full rounded-2xl backdrop-blur-[2px] ${
         motionEnabled ? 'transition-colors duration-300' : ''
-      } cursor-grab active:cursor-grabbing ${frameStyle}`}
+      } ${frameStyle}`}
     >
       <Handle
         type="target"
@@ -36,7 +41,30 @@ export function ArchitectureGroupNode({ data }: NodeProps<ArchitectureGroupFlowN
         isConnectable={false}
         style={{ opacity: 0, pointerEvents: 'none' }}
       />
-      <div className="flex items-center gap-2 px-4 pt-2.5 pointer-events-none">
+      <div
+        aria-hidden="true"
+        data-testid={`arch-group-border-${data.archNode.id}-top`}
+        className={`pointer-events-auto absolute inset-x-0 top-0 h-2 rounded-t-2xl ${interactiveCursorClass}`}
+      />
+      <div
+        aria-hidden="true"
+        data-testid={`arch-group-border-${data.archNode.id}-right`}
+        className={`pointer-events-auto absolute inset-y-0 right-0 w-2 rounded-r-2xl ${interactiveCursorClass}`}
+      />
+      <div
+        aria-hidden="true"
+        data-testid={`arch-group-border-${data.archNode.id}-bottom`}
+        className={`pointer-events-auto absolute inset-x-0 bottom-0 h-2 rounded-b-2xl ${interactiveCursorClass}`}
+      />
+      <div
+        aria-hidden="true"
+        data-testid={`arch-group-border-${data.archNode.id}-left`}
+        className={`pointer-events-auto absolute inset-y-0 left-0 w-2 rounded-l-2xl ${interactiveCursorClass}`}
+      />
+      <div
+        data-testid={`arch-group-header-${data.archNode.id}`}
+        className={`flex items-center gap-2 px-4 pt-2.5 pointer-events-auto ${interactiveCursorClass}`}
+      >
         <span
           className={`px-2 py-0.5 rounded-full border text-[9px] font-semibold uppercase tracking-wider ${
             isDark
